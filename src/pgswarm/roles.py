@@ -101,26 +101,39 @@ def program(
     llm: LLMClient,
     question: str,
     facts: list[Claim],
+    references: str,
     tools: ToolBox,
     recorder: Recorder,
     max_steps: int,
 ) -> Program:
     facts_text = "\n".join(f"- {c.text}" for c in facts)
+    task = (
+        f"Task: {question}\n\nFacts from the docs:\n{facts_text}"
+        f"\n\nReference excerpts (copy their syntax):\n{references}"
+    )
     messages: list[dict[str, object]] = [
         {"role": "system", "content": prompts.PROGRAMMER},
-        {"role": "user", "content": f"Task: {question}\n\nFacts from the docs:\n{facts_text}"},
+        {"role": "user", "content": task},
     ]
     with recorder.span("programmer", "agent", "program", question):
         text = run_tool_loop(
-            llm,
-            messages,
-            [SQL_TOOL],
-            tools.run,
-            recorder,
-            "programmer",
-            max_steps,
+            llm, messages, [SQL_TOOL], tools.run, recorder, "programmer", max_steps
         )
         return _finalize(llm, messages, text, Program)
+
+
+def repair(
+    llm: LLMClient, question: str, draft: Program, error: str, recorder: Recorder
+) -> Program:
+    """One repair round: the sandbox error goes back to the model, which returns a new script."""
+    messages: list[dict[str, object]] = [
+        {"role": "system", "content": prompts.PROGRAMMER},
+        {"role": "user", "content": f"Task: {question}"},
+        {"role": "assistant", "content": draft.model_dump_json()},
+        {"role": "user", "content": f"The script failed in the sandbox:\n{error}\nFix it."},
+    ]
+    with recorder.span("programmer", "agent", "repair", error):
+        return _finalize(llm, messages, llm.chat(messages).content, Program)
 
 
 def verify(

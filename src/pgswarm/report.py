@@ -20,7 +20,7 @@ def build_report(
     if code:
         status = "executed successfully" if code.result.ok else "FAILED in the sandbox"
         out += ["", f"## Code ({status})", "```sql", code.sql, "```"]
-        if code.notes:
+        if code.notes and code.result.ok:  # notes of a failing script are not trustworthy
             out.append(code.notes)
         out += ["", "Sandbox output:", "```", code.result.render(), "```"]
     cited = {s for v in ok for s in v.claim.sources}

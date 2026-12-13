@@ -60,6 +60,10 @@ class SourceBook:
     def items(self) -> list[tuple[str, Hit]]:
         return list(self._hits.items())
 
+    def excerpts(self, limit: int = 4000) -> str:
+        text = "\n\n".join(f"[{sid}] {h.citation}\n{h.content}" for sid, h in self._hits.items())
+        return text[:limit]
+
 
 class ToolBox:
     def __init__(self, search: SearchFn, sandbox: SandboxFn, book: SourceBook) -> None:

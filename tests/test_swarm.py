@@ -87,3 +87,38 @@ def test_tool_loop_forces_a_final_answer_at_the_step_limit() -> None:
     llm = MockLLM([call, other, LLMResponse("final")])
     text = run_tool_loop(llm, [], [], lambda n, a: "ok", Recorder(), "researcher", max_steps=2)
     assert text == "final"
+
+
+def _research_json() -> LLMResponse:
+    return js({"claims": [{"text": "m is 16", "sources": []}]})
+
+
+def test_failed_script_is_repaired_with_the_sandbox_error() -> None:
+    results = [SandboxResult(False, [], [], "no operator class"), SandboxResult(True, [], [])]
+    seen: list[str] = []
+
+    def sandbox(sql: str) -> SandboxResult:
+        seen.append(sql)
+        return results.pop(0)
+
+    llm = MockLLM(
+        [
+            _research_json(),
+            js({"sql": "BAD", "notes": "NOTE-TEXT"}),
+            js({"sql": "GOOD", "notes": "NOTE-TEXT"}),
+        ]
+    )
+    out = run_swarm("q", llm=llm, search=fake_search, sandbox=sandbox)
+    assert seen == ["BAD", "GOOD"] and out.code is not None and out.code.result.ok
+    assert "no operator class" in str(llm.calls[-1])  # the error was fed back to the model
+    assert "NOTE-TEXT" in out.report
+
+
+def test_script_that_never_runs_is_reported_failed_and_notes_are_hidden() -> None:
+    fail = SandboxResult(False, [], [], "boom")
+    llm = MockLLM(
+        [_research_json()] + [js({"sql": s, "notes": "NOTE-TEXT"}) for s in ("A", "B", "C")]
+    )
+    out = run_swarm("q", llm=llm, search=fake_search, sandbox=lambda sql: fail)
+    assert out.code is not None and out.code.sql == "C"
+    assert "FAILED in the sandbox" in out.report and "NOTE-TEXT" not in out.report

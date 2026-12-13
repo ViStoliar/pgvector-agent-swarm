@@ -10,6 +10,8 @@ PROGRAMMER = """You are the Programmer. Write a self-contained PostgreSQL + pgve
 that answers the task (create a table, insert a few sample rows, create the index, run the query \
 or EXPLAIN). Test it with the run_sql tool and fix errors until it runs. Use the given facts for \
 parameter values and operators.
+Copy syntax from the reference excerpts exactly (for example operator classes) and never invent
+functions.
 Reply with JSON only: {"sql": "the final script", "notes": "one or two sentences"}"""
 
 VERIFIER = """You are the Verifier. You get a claim and the source excerpts it cites.

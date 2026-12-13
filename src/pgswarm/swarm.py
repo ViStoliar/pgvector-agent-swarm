@@ -1,4 +1,4 @@
-"""Orchestration: researcher -> programmer -> verifier -> deterministic report."""
+"""Orchestration: researcher -> programmer (with repair) -> verifier -> deterministic report."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -6,8 +6,18 @@ from typing import Any
 from pgswarm.events import Recorder
 from pgswarm.llm.base import LLMClient
 from pgswarm.report import build_report
-from pgswarm.roles import AgentOutputError, CodeResult, VerifiedClaim, program, research, verify
+from pgswarm.roles import (
+    AgentOutputError,
+    CodeResult,
+    VerifiedClaim,
+    program,
+    repair,
+    research,
+    verify,
+)
 from pgswarm.tools import SandboxFn, SearchFn, SourceBook, ToolBox
+
+MAX_REPAIRS = 2
 
 
 @dataclass
@@ -17,6 +27,32 @@ class SwarmResult:
     verified: list[VerifiedClaim]
     code: CodeResult | None
     events: list[dict[str, Any]]
+
+
+def _code_with_repairs(
+    llm: LLMClient,
+    question: str,
+    claims: list[Any],
+    tools: ToolBox,
+    sandbox: SandboxFn,
+    recorder: Recorder,
+    max_steps: int,
+) -> CodeResult | None:
+    try:
+        draft = program(llm, question, claims, tools.book.excerpts(), tools, recorder, max_steps)
+    except AgentOutputError:
+        return None
+    for attempt in range(MAX_REPAIRS + 1):
+        # Always re-run the script ourselves: never trust the model's claim that it worked.
+        with recorder.span("programmer", "tool", "final_check", draft.sql):
+            result = sandbox(draft.sql)
+        if result.ok or attempt == MAX_REPAIRS:
+            break
+        try:
+            draft = repair(llm, question, draft, result.render(), recorder)
+        except AgentOutputError:
+            break
+    return CodeResult(draft.sql, draft.notes, result)
 
 
 def run_swarm(
@@ -35,19 +71,16 @@ def run_swarm(
 
     found = research(llm, question, tools, recorder, max_steps)
     if not found.answerable or not found.claims:
+        searches = sum(e["name"] == "search_docs" for e in recorder.as_dicts())
         report = build_report(question, [], None, book)
+        report += (
+            f"\n\n(Researcher ran {searches} search(es), retrieved {len(book.items())} excerpt(s).)"
+        )
         return SwarmResult(question, report, [], None, recorder.as_dicts())
 
-    code: CodeResult | None = None
+    code = None
     if with_code:
-        try:
-            draft = program(llm, question, found.claims, tools, recorder, max_steps)
-            # Re-run the final script ourselves: never trust the model's claim that it worked.
-            with recorder.span("programmer", "tool", "final_check", draft.sql):
-                code = CodeResult(draft.sql, draft.notes, sandbox(draft.sql))
-        except AgentOutputError:
-            code = None
-
+        code = _code_with_repairs(llm, question, found.claims, tools, sandbox, recorder, max_steps)
     verified = verify(llm, found.claims, book, recorder)
     report = build_report(question, verified, code, book)
     return SwarmResult(question, report, verified, code, recorder.as_dicts())
