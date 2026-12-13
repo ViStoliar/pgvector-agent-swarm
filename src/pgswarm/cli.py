@@ -1,10 +1,11 @@
-"""Command line interface: pgswarm migrate | ingest | search | ask."""
+"""Command line interface: pgswarm migrate | ingest | search | ask | eval."""
 
 import argparse
 from pathlib import Path
 
 from pgswarm.config import get_settings
 from pgswarm.db import connect, migrate
+from pgswarm.evaluation import run_evaluation
 from pgswarm.ingest.pipeline import ingest_markdown
 from pgswarm.llm import build_embedder, build_llm
 from pgswarm.retrieval import search_docs
@@ -27,6 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     ask = sub.add_parser("ask", help="run the agent swarm on a question")
     ask.add_argument("question")
     ask.add_argument("--no-code", action="store_true", help="skip the programmer agent")
+    ev = sub.add_parser("eval", help="measure retrieval, verifier and end-to-end quality")
+    ev.add_argument("--mode", choices=["retrieval", "verifier", "swarm", "all"], default="all")
+    ev.add_argument("--questions", type=Path, default=Path("eval/questions.jsonl"))
+    ev.add_argument("--verifier-cases", type=Path, default=Path("eval/verifier_cases.jsonl"))
+    ev.add_argument("--out", type=Path, default=Path("docs/eval-results.md"))
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -43,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
             for rank, hit in enumerate(search_docs(conn, embedder, args.query, args.k), 1):
                 print(f"#{rank} {hit.citation}  (distance {hit.distance:.4f})")
                 print("   " + hit.content[:300].replace("\n", " ") + "\n")
-        else:
+        elif args.command == "ask":
             embedder = build_embedder(settings)
             outcome = run_swarm(
                 args.question,
@@ -59,4 +65,9 @@ def main(argv: list[str] | None = None) -> int:
                     f"{e['start_ms']:>7} ms  {e['agent']:<10} {e['kind']:<5} "
                     f"{e['name']:<12} {e['duration_ms']} ms"
                 )
+        else:
+            text = run_evaluation(
+                args.mode, args.questions, args.verifier_cases, args.out, settings, conn
+            )
+            print(text, f"\nwritten to {args.out}")
     return 0

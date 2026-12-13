@@ -4,14 +4,14 @@ A local, fully offline multi-agent RAG demo. A **researcher**, a **programmer** 
 cooperate on questions about the [pgvector](https://github.com/pgvector/pgvector) documentation,
 using Qwen3 served by Ollama and PostgreSQL + pgvector for retrieval.
 
-> Status: work in progress (step 3 of 6: agents).
+> Status: work in progress (step 4 of 6: evaluation).
 
 ## Roadmap
 
 - [x] Project skeleton, typed settings, pluggable LLM layer (Ollama and mock backends)
 - [x] Ingestion: heading-aware chunking, SQL migrations, embeddings, cited search
 - [x] Agents: researcher with citations, programmer with sandboxed SQL, verifier
-- [ ] Evaluation set and metrics
+- [x] Evaluation set and metrics
 - [ ] API, simple web UI with execution trace
 - [ ] Docker, CI, architecture docs
 
@@ -26,6 +26,13 @@ pgswarm search "how do I tune an hnsw index"
 pgswarm ask "What are the HNSW index parameters and their defaults?"   # runs the swarm
 ```
 
+## Development
+
+```bash
+make check             # lint, types, unit tests
+make test-integration  # runs the DB tests against a throwaway pgswarm_test database
+```
+
 ## How the swarm works
 
 1. **Researcher** searches the docs (`search_docs`) and returns atomic claims with source ids.
@@ -35,6 +42,18 @@ pgswarm ask "What are the HNSW index parameters and their defaults?"   # runs th
 4. **Report** is assembled deterministically: only verified claims are stated as facts.
 
 Every agent step and tool call is recorded with timings (`--- trace ---` in the CLI output).
+
+## Evaluation
+
+```bash
+pgswarm eval --mode retrieval   # seconds
+pgswarm eval --mode verifier    # a minute or two
+pgswarm eval --mode swarm       # ~15 minutes with a local 8B model
+pgswarm eval                    # everything, written to docs/eval-results.md
+```
+
+The ground truth (`eval/questions.jsonl`, `eval/verifier_cases.jsonl`) is checked against the
+vendored README by unit tests, so the evaluation set cannot silently drift from the documents.
 
 ## Knowledge base
 
