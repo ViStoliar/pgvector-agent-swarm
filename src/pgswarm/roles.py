@@ -80,19 +80,20 @@ def _finalize[T: BaseModel](
 def research(
     llm: LLMClient, question: str, tools: ToolBox, recorder: Recorder, max_steps: int
 ) -> Research:
-    messages: list[dict[str, object]] = [
-        {"role": "system", "content": prompts.RESEARCHER},
-        {"role": "user", "content": question},
-    ]
     with recorder.span("researcher", "agent", "research", question):
+        # Retrieval first: small models sometimes skip the tool, so one search is guaranteed.
+        with recorder.span("researcher", "tool", "search_docs", f"prefetch: {question}"):
+            seed = tools.run("search_docs", {"query": question})
+        messages: list[dict[str, object]] = [
+            {"role": "system", "content": prompts.RESEARCHER},
+            {
+                "role": "user",
+                "content": f"{question}\n\nInitial search results "
+                f"(search again if they are not enough):\n{seed}",
+            },
+        ]
         text = run_tool_loop(
-            llm,
-            messages,
-            [SEARCH_TOOL],
-            tools.run,
-            recorder,
-            "researcher",
-            max_steps,
+            llm, messages, [SEARCH_TOOL], tools.run, recorder, "researcher", max_steps
         )
         return _finalize(llm, messages, text, Research)
 

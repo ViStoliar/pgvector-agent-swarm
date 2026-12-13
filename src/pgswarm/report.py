@@ -18,10 +18,8 @@ def build_report(
         out += ["", "## Not verified"]
         out += [f"- {v.claim.text} ({v.verdict}: {v.reason})" for v in rest]
     if code:
-        status = "executed successfully" if code.result.ok else "FAILED in the sandbox"
+        status = "executed successfully" if code.result.ok else "FAILED"
         out += ["", f"## Code ({status})", "```sql", code.sql, "```"]
-        if code.notes and code.result.ok:  # notes of a failing script are not trustworthy
-            out.append(code.notes)
         out += ["", "Sandbox output:", "```", code.result.render(), "```"]
     cited = {s for v in ok for s in v.claim.sources}
     if cited:

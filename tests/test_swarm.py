@@ -41,7 +41,7 @@ def test_full_run_states_only_verified_claims() -> None:
                 }
             ),
             LLMResponse("", (ToolCall("run_sql", {"sql": "SELECT 1"}),)),
-            js({"sql": "SELECT 1", "notes": "demo"}),
+            js({"sql": "CREATE TABLE t (v int)", "notes": "demo"}),
             js({"verdict": "supported", "reason": "stated"}),
             js({"verdict": "contradicted", "reason": "README says 16"}),
         ]
@@ -105,13 +105,15 @@ def test_failed_script_is_repaired_with_the_sandbox_error() -> None:
         [
             _research_json(),
             js({"sql": "BAD", "notes": "NOTE-TEXT"}),
-            js({"sql": "GOOD", "notes": "NOTE-TEXT"}),
+            js({"sql": "CREATE TABLE good (v int)", "notes": "NOTE-TEXT"}),
         ]
     )
     out = run_swarm("q", llm=llm, search=fake_search, sandbox=sandbox)
-    assert seen == ["BAD", "GOOD"] and out.code is not None and out.code.result.ok
+    assert (
+        seen == ["BAD", "CREATE TABLE good (v int)"] and out.code is not None and out.code.result.ok
+    )
     assert "no operator class" in str(llm.calls[-1])  # the error was fed back to the model
-    assert "NOTE-TEXT" in out.report
+    assert "NOTE-TEXT" not in out.report  # model notes are never presented as facts
 
 
 def test_script_that_never_runs_is_reported_failed_and_notes_are_hidden() -> None:
@@ -121,4 +123,24 @@ def test_script_that_never_runs_is_reported_failed_and_notes_are_hidden() -> Non
     )
     out = run_swarm("q", llm=llm, search=fake_search, sandbox=lambda sql: fail)
     assert out.code is not None and out.code.sql == "C"
-    assert "FAILED in the sandbox" in out.report and "NOTE-TEXT" not in out.report
+    assert "FAILED" in out.report and "NOTE-TEXT" not in out.report
+
+
+def test_select_only_script_is_rejected_and_repaired() -> None:
+    llm = MockLLM(
+        [
+            _research_json(),
+            js({"sql": "SELECT 16", "notes": ""}),
+            js({"sql": "CREATE TABLE t (v vector(3));", "notes": ""}),
+        ]
+    )
+    out = run_swarm("q", llm=llm, search=fake_search, sandbox=fake_sandbox)
+    assert out.code is not None and out.code.sql.startswith("CREATE TABLE") and out.code.result.ok
+    assert "creates no table or index" in str(llm.calls[-1])
+
+
+def test_researcher_always_gets_a_prefetched_search() -> None:
+    llm = MockLLM([js({"answerable": False, "claims": []})])
+    out = run_swarm("Write SQL for x", llm=llm, search=fake_search, sandbox=fake_sandbox)
+    assert "[S1]" in str(llm.calls[0])  # excerpts were in the prompt before the model spoke
+    assert any(e["name"] == "search_docs" and e["agent"] == "researcher" for e in out.events)

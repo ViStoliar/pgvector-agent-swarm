@@ -1,5 +1,6 @@
 """Orchestration: researcher -> programmer (with repair) -> verifier -> deterministic report."""
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,9 +16,22 @@ from pgswarm.roles import (
     research,
     verify,
 )
+from pgswarm.sandbox import SandboxResult
 from pgswarm.tools import SandboxFn, SearchFn, SourceBook, ToolBox
 
 MAX_REPAIRS = 2
+_CREATES = re.compile(r"\bCREATE\s+(?:UNIQUE\s+)?(?:TEMP(?:ORARY)?\s+)?(?:TABLE|INDEX)\b", re.I)
+
+
+def _demonstrates(sql: str, result: SandboxResult) -> SandboxResult:
+    """Running without an error is not enough: a script of SELECTed constants proves nothing."""
+    if result.ok and not _CREATES.search(re.sub(r"--[^\n]*", "", sql)):
+        message = (
+            "Script creates no table or index. Demonstrate the feature with real objects "
+            "instead of selecting constants."
+        )
+        return SandboxResult(False, [], [], message)
+    return result
 
 
 @dataclass
@@ -45,7 +59,7 @@ def _code_with_repairs(
     for attempt in range(MAX_REPAIRS + 1):
         # Always re-run the script ourselves: never trust the model's claim that it worked.
         with recorder.span("programmer", "tool", "final_check", draft.sql):
-            result = sandbox(draft.sql)
+            result = _demonstrates(draft.sql, sandbox(draft.sql))
         if result.ok or attempt == MAX_REPAIRS:
             break
         try:
