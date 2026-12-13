@@ -1,4 +1,4 @@
-"""Command line interface: pgswarm migrate | ingest | search."""
+"""Command line interface: pgswarm migrate | ingest | search | ask."""
 
 import argparse
 from pathlib import Path
@@ -6,8 +6,10 @@ from pathlib import Path
 from pgswarm.config import get_settings
 from pgswarm.db import connect, migrate
 from pgswarm.ingest.pipeline import ingest_markdown
-from pgswarm.llm import build_embedder
+from pgswarm.llm import build_embedder, build_llm
 from pgswarm.retrieval import search_docs
+from pgswarm.sandbox import run_sql
+from pgswarm.swarm import run_swarm
 
 DEFAULT_DOC = Path("data/pgvector/README.md")
 
@@ -22,6 +24,9 @@ def main(argv: list[str] | None = None) -> int:
     search = sub.add_parser("search", help="semantic search over the ingested documents")
     search.add_argument("query")
     search.add_argument("-k", type=int, default=5)
+    ask = sub.add_parser("ask", help="run the agent swarm on a question")
+    ask.add_argument("question")
+    ask.add_argument("--no-code", action="store_true", help="skip the programmer agent")
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -33,10 +38,25 @@ def main(argv: list[str] | None = None) -> int:
                 conn, build_embedder(settings), args.path, args.source, settings.embed_model
             )
             print("unchanged, skipped" if result.skipped else f"ingested {result.chunks} chunks")
-        else:
-            for rank, hit in enumerate(
-                search_docs(conn, build_embedder(settings), args.query, args.k), 1
-            ):
+        elif args.command == "search":
+            embedder = build_embedder(settings)
+            for rank, hit in enumerate(search_docs(conn, embedder, args.query, args.k), 1):
                 print(f"#{rank} {hit.citation}  (distance {hit.distance:.4f})")
                 print("   " + hit.content[:300].replace("\n", " ") + "\n")
+        else:
+            embedder = build_embedder(settings)
+            outcome = run_swarm(
+                args.question,
+                llm=build_llm(settings),
+                search=lambda query, k: search_docs(conn, embedder, query, k),
+                sandbox=lambda sql: run_sql(settings.sandbox_database_url, sql),
+                max_steps=settings.max_agent_steps,
+                with_code=not args.no_code,
+            )
+            print(outcome.report, "\n\n--- trace ---")
+            for e in outcome.events:
+                print(
+                    f"{e['start_ms']:>7} ms  {e['agent']:<10} {e['kind']:<5} "
+                    f"{e['name']:<12} {e['duration_ms']} ms"
+                )
     return 0

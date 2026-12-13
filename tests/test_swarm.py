@@ -1,0 +1,89 @@
+import json
+
+import pytest
+
+from pgswarm.agent_loop import run_tool_loop
+from pgswarm.events import Recorder
+from pgswarm.llm import LLMResponse, MockLLM, ToolCall
+from pgswarm.retrieval import Hit
+from pgswarm.roles import AgentOutputError, Claim, Research, parse_json, verify
+from pgswarm.sandbox import SandboxResult
+from pgswarm.swarm import run_swarm
+from pgswarm.tools import SourceBook
+
+HIT = Hit(
+    "pgvector README", "HNSW > Index Options", 3, "m is 16 by default; ef_construction 64", 0.1
+)
+
+
+def js(obj: object) -> LLMResponse:
+    return LLMResponse(content=json.dumps(obj))
+
+
+def fake_search(query: str, k: int) -> list[Hit]:
+    return [HIT]
+
+
+def fake_sandbox(sql: str) -> SandboxResult:
+    return SandboxResult(True, ["QUERY PLAN"], [["Index Scan"]])
+
+
+def test_full_run_states_only_verified_claims() -> None:
+    llm = MockLLM(
+        [
+            LLMResponse("", (ToolCall("search_docs", {"query": "hnsw defaults"}),)),
+            js(
+                {
+                    "claims": [
+                        {"text": "m is 16", "sources": ["S1"]},
+                        {"text": "m is 99", "sources": ["S1"]},
+                    ]
+                }
+            ),
+            LLMResponse("", (ToolCall("run_sql", {"sql": "SELECT 1"}),)),
+            js({"sql": "SELECT 1", "notes": "demo"}),
+            js({"verdict": "supported", "reason": "stated"}),
+            js({"verdict": "contradicted", "reason": "README says 16"}),
+        ]
+    )
+    result = run_swarm("HNSW defaults?", llm=llm, search=fake_search, sandbox=fake_sandbox)
+    assert [v.verdict for v in result.verified] == ["supported", "contradicted"]
+    answer, not_verified = result.report.split("## Not verified")
+    assert "m is 16" in answer and "m is 99" not in answer and "m is 99" in not_verified
+    kinds = {(e["agent"], e["kind"], e["name"]) for e in result.events}
+    assert {("researcher", "tool", "search_docs"), ("programmer", "tool", "run_sql")} <= kinds
+
+
+def test_unanswerable_question_stops_early() -> None:
+    llm = MockLLM([js({"answerable": False, "claims": []})])
+    result = run_swarm("Unrelated?", llm=llm, search=fake_search, sandbox=fake_sandbox)
+    assert "Insufficient verified evidence" in result.report and len(llm.calls) == 1
+
+
+def test_claim_without_valid_source_is_unsupported_without_calling_the_model() -> None:
+    llm = MockLLM([])
+    out = verify(llm, [Claim(text="x", sources=["S9"])], SourceBook(), Recorder())
+    assert out[0].verdict == "unsupported" and llm.calls == []
+
+
+def test_invalid_verifier_output_fails_closed() -> None:
+    book = SourceBook()
+    book.add(HIT)
+    llm = MockLLM([LLMResponse("garbage"), LLMResponse("still garbage")])
+    out = verify(llm, [Claim(text="m is 16", sources=["S1"])], book, Recorder())
+    assert out[0].verdict == "unsupported"
+
+
+def test_parse_json_strips_think_blocks_and_fences() -> None:
+    text = '<think>hmm</think>```json\n{"answerable": false}\n```'
+    assert parse_json(text, Research).answerable is False
+    with pytest.raises(AgentOutputError):
+        parse_json("no json here", Research)
+
+
+def test_tool_loop_forces_a_final_answer_at_the_step_limit() -> None:
+    call = LLMResponse("", (ToolCall("search_docs", {"query": "a"}),))
+    other = LLMResponse("", (ToolCall("search_docs", {"query": "b"}),))
+    llm = MockLLM([call, other, LLMResponse("final")])
+    text = run_tool_loop(llm, [], [], lambda n, a: "ok", Recorder(), "researcher", max_steps=2)
+    assert text == "final"

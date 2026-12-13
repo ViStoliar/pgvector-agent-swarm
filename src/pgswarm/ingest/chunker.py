@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+CHUNKER_VERSION = 2  # bump when chunking changes; forces re-ingestion
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
@@ -60,6 +61,7 @@ def chunk_markdown(text: str, max_chars: int = 1800) -> list[Chunk]:
     path: tuple[str, ...] = ()
     lines: list[str] = []
     in_fence = False
+    h1_count = 0
     for line in text.splitlines():
         if _is_fence(line):
             in_fence = not in_fence
@@ -67,6 +69,7 @@ def chunk_markdown(text: str, max_chars: int = 1800) -> list[Chunk]:
         if match:
             sections.append((path, lines))
             level = len(match.group(1))
+            h1_count += level == 1
             while stack and stack[-1][0] >= level:
                 stack.pop()
             stack.append((level, match.group(2)))
@@ -77,7 +80,10 @@ def chunk_markdown(text: str, max_chars: int = 1800) -> list[Chunk]:
     sections.append((path, lines))
 
     chunks: list[Chunk] = []
+    drop_root = h1_count == 1  # a lone document title adds nothing to citations
     for section_path, section_lines in sections:
+        if drop_root and len(section_path) > 1:
+            section_path = section_path[1:]
         body = "\n".join(section_lines).strip()
         for piece in _pack(body, max_chars) if body else []:
             chunks.append(Chunk(len(chunks), section_path, piece))

@@ -8,12 +8,12 @@ DOC = (
 
 def test_section_paths_follow_heading_hierarchy() -> None:
     paths = [c.section_path for c in chunk_markdown(DOC)]
-    assert paths == [("Title",), ("Title", "A"), ("Title", "A", "A1"), ("Title", "B")]
+    assert paths == [("Title",), ("A",), ("A", "A1"), ("B",)]
 
 
 def test_hash_inside_code_fence_is_not_a_heading() -> None:
     chunk = chunk_markdown(DOC)[2]
-    assert "# not a heading" in chunk.content and chunk.title == "Title > A > A1"
+    assert "# not a heading" in chunk.content and chunk.title == "A > A1"
 
 
 def test_long_sections_are_split_on_paragraph_boundaries() -> None:

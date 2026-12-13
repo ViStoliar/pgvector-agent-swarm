@@ -44,5 +44,18 @@ def test_ingest_is_idempotent_and_search_finds_the_chunk(
     assert (first.chunks, first.skipped) == (3, False)
     assert ingest_markdown(conn, embedder, path, "demo", "mock").skipped
 
-    hit = search_docs(conn, embedder, "Title > A\n\ntext a", k=1)[0]
-    assert hit.citation == "demo > Title > A" and hit.distance < 1e-6
+    hit = search_docs(conn, embedder, "A\n\ntext a", k=1)[0]
+    assert hit.citation == "demo > A" and hit.distance < 1e-6
+
+
+def test_sandbox_runs_sql_in_isolation(conn: psycopg.Connection[Any]) -> None:
+    from pgswarm.config import Settings
+    from pgswarm.sandbox import run_sql
+
+    url = Settings(_env_file=None).sandbox_database_url
+    ok = run_sql(
+        url, "CREATE TABLE t (v vector(3)); INSERT INTO t VALUES ('[1,2,3]'); SELECT * FROM t"
+    )
+    assert ok.ok and ok.rows == [["[1,2,3]"]]
+    assert run_sql(url, "SELECT * FROM t").ok is False  # rolled back
+    assert run_sql(url, "SELECT * FROM public.chunks").ok is False  # no access to app data

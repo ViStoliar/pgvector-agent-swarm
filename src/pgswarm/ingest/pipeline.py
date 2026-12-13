@@ -8,7 +8,7 @@ from typing import Any
 import psycopg
 
 from pgswarm.db import vector_literal
-from pgswarm.ingest.chunker import chunk_markdown
+from pgswarm.ingest.chunker import CHUNKER_VERSION, chunk_markdown
 from pgswarm.llm.base import Embedder
 
 
@@ -27,7 +27,7 @@ def ingest_markdown(
     embed_model: str,
 ) -> IngestResult:
     text = path.read_text(encoding="utf-8")
-    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    sha = hashlib.sha256(f"chunker-v{CHUNKER_VERSION}\n{text}".encode()).hexdigest()
     row = conn.execute(
         "SELECT sha256, embed_model FROM documents WHERE source = %s", (source,)
     ).fetchone()
