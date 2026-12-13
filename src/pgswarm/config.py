@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     embed_model: str = "nomic-embed-text"
     embed_dim: int = 768
     llm_timeout: float = 300.0
-    database_url: str = "postgresql://pgswarm:pgswarm@localhost:5432/pgswarm"
+    database_url: str = "postgresql://pgswarm:pgswarm@localhost:5433/pgswarm"
     max_agent_steps: int = Field(default=8, ge=1, le=30)
 
 

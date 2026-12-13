@@ -1,0 +1,18 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: pgswarm
+      POSTGRES_PASSWORD: pgswarm # development only
+      POSTGRES_DB: pgswarm
+    ports:
+      - "127.0.0.1:5433:5432" # 5433 avoids clashing with a local PostgreSQL on 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pgswarm -d pgswarm"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:

@@ -24,3 +24,7 @@ class LLMClient(Protocol):
     def chat(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
     ) -> LLMResponse: ...
+
+
+class Embedder(Protocol):
+    def embed(self, text: str) -> list[float]: ...

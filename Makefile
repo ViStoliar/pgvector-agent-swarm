@@ -13,3 +13,10 @@ test:
 	pytest
 
 check: lint typecheck test
+
+.PHONY: db-up db-down
+db-up:
+	docker compose up -d --wait db
+
+db-down:
+	docker compose down
