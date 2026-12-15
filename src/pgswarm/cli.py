@@ -56,6 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             outcome = run_swarm(
                 args.question,
                 llm=build_llm(settings),
+                verifier_llm=build_llm(settings, think=settings.verifier_think),
                 search=make_search(settings.database_url, embedder),
                 sandbox=lambda sql: run_sql(settings.sandbox_database_url, sql),
                 max_steps=settings.max_agent_steps,

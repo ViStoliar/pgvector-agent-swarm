@@ -78,6 +78,7 @@ def run_swarm(
     max_steps: int = 8,
     with_code: bool = True,
     recorder: Recorder | None = None,
+    verifier_llm: LLMClient | None = None,
 ) -> SwarmResult:
     recorder = recorder or Recorder()
     book = SourceBook()
@@ -95,6 +96,6 @@ def run_swarm(
     code = None
     if with_code:
         code = _code_with_repairs(llm, question, found.claims, tools, sandbox, recorder, max_steps)
-    verified = verify(llm, found.claims, book, recorder)
+    verified = verify(verifier_llm or llm, found.claims, book, recorder, question)
     report = build_report(question, verified, code, book)
     return SwarmResult(question, report, verified, code, recorder.as_dicts())

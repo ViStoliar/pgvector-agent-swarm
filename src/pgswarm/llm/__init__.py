@@ -16,7 +16,7 @@ __all__ = [
 ]
 
 
-def _build(settings: Settings) -> MockLLM | OllamaClient:
+def _build(settings: Settings, think: bool = False) -> MockLLM | OllamaClient:
     if settings.llm_backend == "mock":
         return MockLLM(dim=settings.embed_dim)
     return OllamaClient(
@@ -24,11 +24,12 @@ def _build(settings: Settings) -> MockLLM | OllamaClient:
         chat_model=settings.chat_model,
         embed_model=settings.embed_model,
         timeout=settings.llm_timeout,
+        think=think,
     )
 
 
-def build_llm(settings: Settings) -> LLMClient:
-    return _build(settings)
+def build_llm(settings: Settings, think: bool = False) -> LLMClient:
+    return _build(settings, think)
 
 
 def build_embedder(settings: Settings) -> Embedder:

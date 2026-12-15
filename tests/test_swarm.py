@@ -144,3 +144,12 @@ def test_researcher_always_gets_a_prefetched_search() -> None:
     out = run_swarm("Write SQL for x", llm=llm, search=fake_search, sandbox=fake_sandbox)
     assert "[S1]" in str(llm.calls[0])  # excerpts were in the prompt before the model spoke
     assert any(e["name"] == "search_docs" and e["agent"] == "researcher" for e in out.events)
+
+
+def test_supported_but_irrelevant_claim_is_not_stated_as_an_answer() -> None:
+    book = SourceBook()
+    book.add(HIT)
+    llm = MockLLM([js({"verdict": "supported", "relevant": False, "reason": "other topic"})])
+    claim = Claim(text="m is 16", sources=["S1"])
+    out = verify(llm, [claim], book, Recorder(), question="What is ef_search?")
+    assert out[0].verdict == "irrelevant" and "What is ef_search?" in str(llm.calls[0])

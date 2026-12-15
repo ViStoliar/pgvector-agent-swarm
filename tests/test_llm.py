@@ -52,3 +52,14 @@ def test_mock_script_and_exhaustion() -> None:
 def test_factory_selects_backend() -> None:
     assert isinstance(build_llm(Settings(_env_file=None, llm_backend="mock")), MockLLM)
     assert isinstance(build_llm(Settings(_env_file=None)), OllamaClient)
+
+
+def test_think_flag_is_forwarded_to_ollama() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["think"] is True
+        return httpx.Response(200, json={"message": {"content": "ok"}})
+
+    client = OllamaClient(
+        "http://ollama.test", "m", "e", think=True, transport=httpx.MockTransport(handler)
+    )
+    assert client.chat([{"role": "user", "content": "hi"}]).content == "ok"

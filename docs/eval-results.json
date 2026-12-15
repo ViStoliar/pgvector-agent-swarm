@@ -1,0 +1,42 @@
+{
+  "retrieval": {
+    "stamp": "2026-12-15 20:04 CET, embedding model nomic-embed-text",
+    "n": 18,
+    "hit1": 11,
+    "hit5": 17
+  },
+  "verifier": {
+    "stamp": "2026-12-15 20:21 CET, chat model qwen3:latest, verifier thinking on",
+    "n": 25,
+    "correct": 23,
+    "non_supported": 17,
+    "false_accepts": 2,
+    "confusion": [
+      [
+        "supported",
+        "supported",
+        8
+      ],
+      [
+        "contradicted",
+        "contradicted",
+        7
+      ],
+      [
+        "unsupported",
+        "unsupported",
+        5
+      ],
+      [
+        "irrelevant",
+        "supported",
+        2
+      ],
+      [
+        "irrelevant",
+        "irrelevant",
+        3
+      ]
+    ]
+  }
+}

@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     embed_model: str = "nomic-embed-text"
     embed_dim: int = 768
     llm_timeout: float = 300.0
+    verifier_think: bool = True  # Qwen3 thinking mode for the verifier only (slower)
     database_url: str = "postgresql://pgswarm:pgswarm@localhost:5433/pgswarm"
     sandbox_database_url: str = (
         "postgresql://pgswarm_sandbox:pgswarm_sandbox@localhost:5433/pgswarm"

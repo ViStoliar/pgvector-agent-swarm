@@ -36,6 +36,7 @@ class Program(BaseModel):
 
 class Verdict(BaseModel):
     verdict: Literal["supported", "unsupported", "contradicted"]
+    relevant: bool = True
     reason: str = ""
 
 
@@ -138,25 +139,34 @@ def repair(
 
 
 def verify(
-    llm: LLMClient, claims: list[Claim], book: SourceBook, recorder: Recorder
+    llm: LLMClient,
+    claims: list[Claim],
+    book: SourceBook,
+    recorder: Recorder,
+    question: str = "",
 ) -> list[VerifiedClaim]:
-    """Fails closed: anything the verifier cannot confirm is reported as unsupported."""
+    """Fails closed. A claim that is supported but does not answer the question is "irrelevant"."""
     results: list[VerifiedClaim] = []
     for claim in claims:
-        excerpts = [(sid, book.get(sid)) for sid in claim.sources]
-        known = [(sid, hit) for sid, hit in excerpts if hit is not None]
+        known = [(sid, hit) for sid in claim.sources if (hit := book.get(sid)) is not None]
         if not known:
             results.append(VerifiedClaim(claim, "unsupported", "no valid source cited"))
             continue
         context = "\n\n".join(f"[{sid}] {hit.content[:1500]}" for sid, hit in known)
+        asked = f"Question: {question}\n\n" if question else ""
         messages: list[dict[str, object]] = [
             {"role": "system", "content": prompts.VERIFIER},
-            {"role": "user", "content": f"Excerpts:\n{context}\n\nClaim: {claim.text}"},
+            {"role": "user", "content": f"{asked}Excerpts:\n{context}\n\nClaim: {claim.text}"},
         ]
         with recorder.span("verifier", "agent", "verify", claim.text):
             try:
                 verdict = _finalize(llm, messages, llm.chat(messages).content, Verdict)
             except AgentOutputError:
                 verdict = Verdict(verdict="unsupported", reason="verifier output invalid")
-        results.append(VerifiedClaim(claim, verdict.verdict, verdict.reason))
+        label = (
+            "irrelevant"
+            if verdict.verdict == "supported" and not verdict.relevant
+            else verdict.verdict
+        )
+        results.append(VerifiedClaim(claim, label, verdict.reason))
     return results

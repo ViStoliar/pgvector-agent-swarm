@@ -23,7 +23,7 @@ from pgswarm.sandbox import run_sql
 from pgswarm.swarm import SwarmResult, run_swarm
 from pgswarm.tools import SearchFn, SourceBook
 
-LABELS = ("supported", "contradicted", "unsupported")
+LABELS = ("supported", "contradicted", "unsupported", "irrelevant")
 
 
 class Question(BaseModel):
@@ -41,7 +41,8 @@ class VerifierCase(BaseModel):
     id: str
     source: str
     claim: str
-    label: Literal["supported", "contradicted", "unsupported"]
+    label: Literal["supported", "contradicted", "unsupported", "irrelevant"]
+    question: str = ""
 
 
 def load[T: BaseModel](path: Path, model: type[T]) -> list[T]:
@@ -95,12 +96,12 @@ def evaluate_verifier(cases: list[VerifierCase], llm: LLMClient) -> VerifierScor
         book = SourceBook()
         source_id = book.add(Hit("eval", case.id, 0, case.source, 0.0))
         claim = Claim(text=case.claim, sources=[source_id])
-        verdict = verify(llm, [claim], book, Recorder())[0].verdict
+        verdict = verify(llm, [claim], book, Recorder(), case.question)[0].verdict
         confusion[(case.label, verdict)] += 1
     correct = sum(v for (label, got), v in confusion.items() if label == got)
     non_supported = sum(v for (label, _), v in confusion.items() if label != "supported")
-    false_accepts = (
-        confusion[("contradicted", "supported")] + confusion[("unsupported", "supported")]
+    false_accepts = sum(
+        v for (label, got), v in confusion.items() if got == "supported" and label != "supported"
     )
     return VerifierScore(len(cases), correct, non_supported, false_accepts, dict(confusion))
 
@@ -174,7 +175,10 @@ def render_results(
         out += ["| Metric | Score |", "|---|---|"]
         out += [f"| accuracy | {_pct(verifier.correct, verifier.n)} |"]
         out += [f"| false accepts | {_pct(verifier.false_accepts, verifier.non_supported)} |", ""]
-        out += ["| expected \\ verdict | " + " | ".join(LABELS) + " |", "|---|---|---|---|"]
+        out += [
+            "| expected \\ verdict | " + " | ".join(LABELS) + " |",
+            "|---" * (len(LABELS) + 1) + "|",
+        ]
         for label in LABELS:
             cells = " | ".join(str(verifier.confusion.get((label, got), 0)) for got in LABELS)
             out.append(f"| {label} | {cells} |")
@@ -247,12 +251,14 @@ def run_evaluation(
     questions = load(questions_path, Question)
     cases = load(cases_path, VerifierCase)
     llm, embedder = build_llm(settings), build_embedder(settings)
+    verifier_llm = build_llm(settings, think=settings.verifier_think)
     search = make_search(settings.database_url, embedder)
 
     def run(q: Question) -> SwarmResult:
         return run_swarm(
             q.question,
             llm=llm,
+            verifier_llm=verifier_llm,
             search=search,
             sandbox=lambda sql: run_sql(settings.sandbox_database_url, sql),
             max_steps=settings.max_agent_steps,
@@ -260,7 +266,7 @@ def run_evaluation(
         )
 
     retrieval = evaluate_retrieval(questions, search) if mode in ("retrieval", "all") else None
-    verifier = evaluate_verifier(cases, llm) if mode in ("verifier", "all") else None
+    verifier = evaluate_verifier(cases, verifier_llm) if mode in ("verifier", "all") else None
     outcomes = None
     if mode in ("swarm", "all"):
         chosen = [q for q in questions if q.type in types]
@@ -271,7 +277,7 @@ def run_evaluation(
     base = f"{now}, chat model {settings.chat_model}"
     stamps = {
         "retrieval": f"{now}, embedding model {settings.embed_model}",
-        "verifier": base,
+        "verifier": f"{base}, verifier thinking {'on' if settings.verifier_think else 'off'}",
         "swarm": f"{base}, {repeat} run(s) per question, types: {', '.join(types)}",
     }
     state_path = out_path.with_suffix(".json")
