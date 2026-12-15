@@ -38,5 +38,388 @@
         3
       ]
     ]
+  },
+  "swarm": {
+    "stamp": "2026-12-15 20:58 CET, chat model qwen3:latest, 3 run(s) per question, types: fact, code",
+    "outcomes": [
+      {
+        "id": "f01",
+        "type": "fact",
+        "correct": true,
+        "seconds": 16.464911999999913,
+        "error": null
+      },
+      {
+        "id": "f02",
+        "type": "fact",
+        "correct": true,
+        "seconds": 14.729957999999897,
+        "error": null
+      },
+      {
+        "id": "f03",
+        "type": "fact",
+        "correct": true,
+        "seconds": 17.93768270800001,
+        "error": null
+      },
+      {
+        "id": "f04",
+        "type": "fact",
+        "correct": true,
+        "seconds": 18.61374545900003,
+        "error": null
+      },
+      {
+        "id": "f05",
+        "type": "fact",
+        "correct": true,
+        "seconds": 14.184109374999935,
+        "error": null
+      },
+      {
+        "id": "f06",
+        "type": "fact",
+        "correct": true,
+        "seconds": 13.52244091600005,
+        "error": null
+      },
+      {
+        "id": "f07",
+        "type": "fact",
+        "correct": true,
+        "seconds": 17.060299750000013,
+        "error": null
+      },
+      {
+        "id": "f08",
+        "type": "fact",
+        "correct": false,
+        "seconds": 43.112697333999904,
+        "error": null
+      },
+      {
+        "id": "f09",
+        "type": "fact",
+        "correct": true,
+        "seconds": 14.711508290999973,
+        "error": null
+      },
+      {
+        "id": "f10",
+        "type": "fact",
+        "correct": true,
+        "seconds": 12.166366582999899,
+        "error": null
+      },
+      {
+        "id": "f11",
+        "type": "fact",
+        "correct": true,
+        "seconds": 12.625925000000052,
+        "error": null
+      },
+      {
+        "id": "f12",
+        "type": "fact",
+        "correct": true,
+        "seconds": 15.93537570799981,
+        "error": null
+      },
+      {
+        "id": "c01",
+        "type": "code",
+        "correct": true,
+        "seconds": 56.61533066599986,
+        "error": null
+      },
+      {
+        "id": "c02",
+        "type": "code",
+        "correct": true,
+        "seconds": 43.95053870800007,
+        "error": null
+      },
+      {
+        "id": "c03",
+        "type": "code",
+        "correct": false,
+        "seconds": 300.057948333,
+        "error": "LLMError: Ollama request to /api/chat failed: timed out"
+      },
+      {
+        "id": "c04",
+        "type": "code",
+        "correct": true,
+        "seconds": 39.344396834000236,
+        "error": null
+      },
+      {
+        "id": "c05",
+        "type": "code",
+        "correct": true,
+        "seconds": 52.153328375,
+        "error": null
+      },
+      {
+        "id": "c06",
+        "type": "code",
+        "correct": true,
+        "seconds": 36.814521209000304,
+        "error": null
+      },
+      {
+        "id": "f01",
+        "type": "fact",
+        "correct": true,
+        "seconds": 18.99483354100039,
+        "error": null
+      },
+      {
+        "id": "f02",
+        "type": "fact",
+        "correct": true,
+        "seconds": 15.929244709000159,
+        "error": null
+      },
+      {
+        "id": "f03",
+        "type": "fact",
+        "correct": true,
+        "seconds": 18.2851196659999,
+        "error": null
+      },
+      {
+        "id": "f04",
+        "type": "fact",
+        "correct": true,
+        "seconds": 17.310116292000203,
+        "error": null
+      },
+      {
+        "id": "f05",
+        "type": "fact",
+        "correct": true,
+        "seconds": 13.5348395420001,
+        "error": null
+      },
+      {
+        "id": "f06",
+        "type": "fact",
+        "correct": true,
+        "seconds": 12.591097915999853,
+        "error": null
+      },
+      {
+        "id": "f07",
+        "type": "fact",
+        "correct": true,
+        "seconds": 13.084202083000037,
+        "error": null
+      },
+      {
+        "id": "f08",
+        "type": "fact",
+        "correct": false,
+        "seconds": 20.593434833000174,
+        "error": null
+      },
+      {
+        "id": "f09",
+        "type": "fact",
+        "correct": true,
+        "seconds": 14.112858375000087,
+        "error": null
+      },
+      {
+        "id": "f10",
+        "type": "fact",
+        "correct": true,
+        "seconds": 11.283662334000383,
+        "error": null
+      },
+      {
+        "id": "f11",
+        "type": "fact",
+        "correct": true,
+        "seconds": 14.877573666999979,
+        "error": null
+      },
+      {
+        "id": "f12",
+        "type": "fact",
+        "correct": true,
+        "seconds": 18.342880333000267,
+        "error": null
+      },
+      {
+        "id": "c01",
+        "type": "code",
+        "correct": true,
+        "seconds": 62.70684375000019,
+        "error": null
+      },
+      {
+        "id": "c02",
+        "type": "code",
+        "correct": true,
+        "seconds": 87.22699341700036,
+        "error": null
+      },
+      {
+        "id": "c03",
+        "type": "code",
+        "correct": true,
+        "seconds": 109.6080620419998,
+        "error": null
+      },
+      {
+        "id": "c04",
+        "type": "code",
+        "correct": true,
+        "seconds": 49.586083916999996,
+        "error": null
+      },
+      {
+        "id": "c05",
+        "type": "code",
+        "correct": false,
+        "seconds": 54.786369124999965,
+        "error": null
+      },
+      {
+        "id": "c06",
+        "type": "code",
+        "correct": false,
+        "seconds": 45.56856733299992,
+        "error": null
+      },
+      {
+        "id": "f01",
+        "type": "fact",
+        "correct": true,
+        "seconds": 17.71279924999999,
+        "error": null
+      },
+      {
+        "id": "f02",
+        "type": "fact",
+        "correct": true,
+        "seconds": 15.808804667000004,
+        "error": null
+      },
+      {
+        "id": "f03",
+        "type": "fact",
+        "correct": true,
+        "seconds": 17.928947207999954,
+        "error": null
+      },
+      {
+        "id": "f04",
+        "type": "fact",
+        "correct": true,
+        "seconds": 17.489953583999977,
+        "error": null
+      },
+      {
+        "id": "f05",
+        "type": "fact",
+        "correct": true,
+        "seconds": 13.686216000000059,
+        "error": null
+      },
+      {
+        "id": "f06",
+        "type": "fact",
+        "correct": true,
+        "seconds": 12.188632874999712,
+        "error": null
+      },
+      {
+        "id": "f07",
+        "type": "fact",
+        "correct": true,
+        "seconds": 13.510215833000075,
+        "error": null
+      },
+      {
+        "id": "f08",
+        "type": "fact",
+        "correct": false,
+        "seconds": 71.25088145900008,
+        "error": null
+      },
+      {
+        "id": "f09",
+        "type": "fact",
+        "correct": true,
+        "seconds": 15.496586291999847,
+        "error": null
+      },
+      {
+        "id": "f10",
+        "type": "fact",
+        "correct": true,
+        "seconds": 11.588403999999628,
+        "error": null
+      },
+      {
+        "id": "f11",
+        "type": "fact",
+        "correct": true,
+        "seconds": 14.900350667000112,
+        "error": null
+      },
+      {
+        "id": "f12",
+        "type": "fact",
+        "correct": true,
+        "seconds": 16.41466850000006,
+        "error": null
+      },
+      {
+        "id": "c01",
+        "type": "code",
+        "correct": false,
+        "seconds": 72.78541841599963,
+        "error": null
+      },
+      {
+        "id": "c02",
+        "type": "code",
+        "correct": true,
+        "seconds": 54.393543124999724,
+        "error": null
+      },
+      {
+        "id": "c03",
+        "type": "code",
+        "correct": false,
+        "seconds": 91.50285395900028,
+        "error": null
+      },
+      {
+        "id": "c04",
+        "type": "code",
+        "correct": false,
+        "seconds": 80.06981029200006,
+        "error": null
+      },
+      {
+        "id": "c05",
+        "type": "code",
+        "correct": false,
+        "seconds": 50.64541499999996,
+        "error": null
+      },
+      {
+        "id": "c06",
+        "type": "code",
+        "correct": false,
+        "seconds": 44.748284457999944,
+        "error": null
+      }
+    ]
   }
 }
