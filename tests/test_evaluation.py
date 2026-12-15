@@ -5,12 +5,15 @@ from pgswarm.evaluation import (
     RetrievalScore,
     SwarmOutcome,
     VerifierCase,
+    VerifierScore,
     contains_all,
     evaluate_retrieval,
     evaluate_swarm,
     evaluate_verifier,
+    from_state,
     is_correct,
     render_results,
+    to_state,
 )
 from pgswarm.llm import LLMResponse, MockLLM
 from pgswarm.retrieval import Hit
@@ -82,3 +85,29 @@ def test_render_results_contains_the_headline_numbers() -> None:
         [SwarmOutcome("q", "fact", True, 12.0)],
     )
     assert "hit@1 | 8/10 (80%)" in text and "| fact | 1/1 (100%) | 12 s |" in text
+
+
+def test_repeat_runs_every_question_and_reports_unstable_ones() -> None:
+    answers = iter([True, False, True])
+
+    def run(q: Question) -> SwarmResult:
+        return result("m is 16" if next(answers) else "")
+
+    outcomes = evaluate_swarm([question(must_contain=["16"])], run, repeat=3)
+    assert [o.correct for o in outcomes] == [True, False, True]
+    assert "q (2/3)" in render_results({}, None, None, outcomes)
+
+
+def test_partial_runs_can_be_merged_and_restored() -> None:
+    first = to_state({"retrieval": "t1"}, RetrievalScore(10, 8, 10), None, None)
+    verifier = VerifierScore(
+        2, 2, 1, 0, {("supported", "supported"): 1, ("contradicted", "contradicted"): 1}
+    )
+    second = to_state(
+        {"verifier": "t2", "swarm": "t3"}, None, verifier, [SwarmOutcome("q", "fact", True, 1.0)]
+    )
+    retrieval, restored, outcomes, stamps = from_state(first | second)
+    assert retrieval == RetrievalScore(10, 8, 10) and restored == verifier
+    assert outcomes is not None and outcomes[0].id == "q"
+    assert stamps == {"retrieval": "t1", "verifier": "t2", "swarm": "t3"}
+    assert "_Measured: t1_" in render_results({}, retrieval, restored, outcomes, stamps)

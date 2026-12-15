@@ -1,11 +1,12 @@
 """Semantic search over ingested chunks, returning citable hits."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import psycopg
 
-from pgswarm.db import vector_literal
+from pgswarm.db import connect, vector_literal
 from pgswarm.llm.base import Embedder
 
 
@@ -33,3 +34,13 @@ def search_docs(
         (vector, vector, k),
     ).fetchall()
     return [Hit(r[0], r[1], r[2], r[3], float(r[4])) for r in rows]
+
+
+def make_search(database_url: str, embedder: Embedder) -> Callable[[str, int], list[Hit]]:
+    """Opens a fresh connection per search, so a dropped connection cannot poison a long run."""
+
+    def search(query: str, k: int) -> list[Hit]:
+        with connect(database_url) as conn:
+            return search_docs(conn, embedder, query, k)
+
+    return search

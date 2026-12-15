@@ -1,23 +1,23 @@
 """Evaluation: retrieval quality, verifier accuracy and end-to-end swarm behaviour."""
 
+import json
 import re
 import statistics
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-import psycopg
 from pydantic import BaseModel
 
 from pgswarm.config import Settings
 from pgswarm.events import Recorder
 from pgswarm.llm import build_embedder, build_llm
 from pgswarm.llm.base import LLMClient
-from pgswarm.retrieval import Hit, search_docs
+from pgswarm.retrieval import Hit, make_search
 from pgswarm.roles import Claim, verify
 from pgswarm.sandbox import run_sql
 from pgswarm.swarm import SwarmResult, run_swarm
@@ -128,18 +128,22 @@ def evaluate_swarm(
     questions: list[Question],
     run: Callable[[Question], SwarmResult],
     progress: Callable[[str], None] | None = None,
+    repeat: int = 1,
 ) -> list[SwarmOutcome]:
+    """Runs every question `repeat` times: small local models are not deterministic."""
     outcomes: list[SwarmOutcome] = []
-    for i, q in enumerate(questions, 1):
-        start = time.perf_counter()
-        correct, error = False, None
-        try:
-            correct = is_correct(q, run(q))
-        except Exception as exc:  # one broken run must not abort the whole evaluation
-            error = f"{type(exc).__name__}: {exc}"
-        outcomes.append(SwarmOutcome(q.id, q.type, correct, time.perf_counter() - start, error))
-        if progress:
-            progress(f"[{i}/{len(questions)}] {q.id} {'ok' if correct else 'FAIL'}")
+    for round_no in range(1, repeat + 1):
+        for i, q in enumerate(questions, 1):
+            start = time.perf_counter()
+            correct, error = False, None
+            try:
+                correct = is_correct(q, run(q))
+            except Exception as exc:  # one broken run must not abort the whole evaluation
+                error = f"{type(exc).__name__}: {exc}"
+            outcomes.append(SwarmOutcome(q.id, q.type, correct, time.perf_counter() - start, error))
+            if progress:
+                status = "ok" if correct else "FAIL"
+                progress(f"[run {round_no}/{repeat}] [{i}/{len(questions)}] {q.id} {status}")
     return outcomes
 
 
@@ -147,19 +151,27 @@ def _pct(part: int, total: int) -> str:
     return f"{part}/{total} ({100 * part / total:.0f}%)" if total else "n/a"
 
 
+def _stamp(stamps: dict[str, str], key: str) -> list[str]:
+    return [f"_Measured: {stamps[key]}_", ""] if stamps.get(key) else []
+
+
 def render_results(
     meta: dict[str, str],
     retrieval: RetrievalScore | None,
     verifier: VerifierScore | None,
     outcomes: list[SwarmOutcome] | None,
+    stamps: dict[str, str] | None = None,
 ) -> str:
+    stamps = stamps or {}
     out = ["# Evaluation results", "", *(f"- **{k}:** {v}" for k, v in meta.items()), ""]
     if retrieval:
-        out += ["## Retrieval", "", "| Metric | Score |", "|---|---|"]
+        out += ["## Retrieval", ""] + _stamp(stamps, "retrieval")
+        out += ["| Metric | Score |", "|---|---|"]
         out += [f"| hit@1 | {_pct(retrieval.hit1, retrieval.n)} |"]
         out += [f"| hit@5 | {_pct(retrieval.hit5, retrieval.n)} |", ""]
     if verifier:
-        out += ["## Verifier", "", "| Metric | Score |", "|---|---|"]
+        out += ["## Verifier", ""] + _stamp(stamps, "verifier")
+        out += ["| Metric | Score |", "|---|---|"]
         out += [f"| accuracy | {_pct(verifier.correct, verifier.n)} |"]
         out += [f"| false accepts | {_pct(verifier.false_accepts, verifier.non_supported)} |", ""]
         out += ["| expected \\ verdict | " + " | ".join(LABELS) + " |", "|---|---|---|---|"]
@@ -168,18 +180,59 @@ def render_results(
             out.append(f"| {label} | {cells} |")
         out.append("")
     if outcomes:
-        out += ["## End to end", "", "| Type | Correct | Median time |", "|---|---|---|"]
+        out += ["## End to end", ""] + _stamp(stamps, "swarm")
+        out += ["| Type | Correct | Median time |", "|---|---|---|"]
         for kind in ("fact", "code", "unanswerable"):
             rows = [o for o in outcomes if o.type == kind]
             if rows:
                 median = statistics.median(o.seconds for o in rows)
-                out.append(
-                    f"| {kind} | {_pct(sum(o.correct for o in rows), len(rows))} | {median:.0f} s |"
-                )
+                correct = _pct(sum(o.correct for o in rows), len(rows))
+                out.append(f"| {kind} | {correct} | {median:.0f} s |")
+        by_id: dict[str, list[bool]] = {}
+        for o in outcomes:
+            by_id.setdefault(o.id, []).append(o.correct)
+        unstable = [f"{i} ({sum(r)}/{len(r)})" for i, r in by_id.items() if not all(r)]
+        out += ["", f"Runs per question: {max(len(r) for r in by_id.values())}"]
+        out += [f"Questions not always answered correctly: {', '.join(unstable) or 'none'}"]
         errors = [o for o in outcomes if o.error]
         out += ["", f"Runs that raised an error: {len(errors)}"]
         out += [f"- {o.id}: {o.error}" for o in errors]
     return "\n".join(out) + "\n"
+
+
+def to_state(
+    stamps: dict[str, str],
+    retrieval: RetrievalScore | None,
+    verifier: VerifierScore | None,
+    outcomes: list[SwarmOutcome] | None,
+) -> dict[str, Any]:
+    """JSON-serialisable results, so a partial run (one mode) can be merged into the report."""
+    state: dict[str, Any] = {}
+    if retrieval:
+        state["retrieval"] = {"stamp": stamps["retrieval"], **asdict(retrieval)}
+    if verifier:
+        data = asdict(verifier)
+        data["confusion"] = [[a, b, n] for (a, b), n in verifier.confusion.items()]
+        state["verifier"] = {"stamp": stamps["verifier"], **data}
+    if outcomes is not None:
+        state["swarm"] = {"stamp": stamps["swarm"], "outcomes": [asdict(o) for o in outcomes]}
+    return state
+
+
+def from_state(
+    state: dict[str, Any],
+) -> tuple[RetrievalScore | None, VerifierScore | None, list[SwarmOutcome] | None, dict[str, str]]:
+    stamps = {key: str(value.get("stamp", "")) for key, value in state.items()}
+    r, v, s = state.get("retrieval"), state.get("verifier"), state.get("swarm")
+    retrieval = RetrievalScore(r["n"], r["hit1"], r["hit5"]) if r else None
+    verifier = None
+    if v:
+        confusion = {(a, b): n for a, b, n in v["confusion"]}
+        verifier = VerifierScore(
+            v["n"], v["correct"], v["non_supported"], v["false_accepts"], confusion
+        )
+    outcomes = [SwarmOutcome(**o) for o in s["outcomes"]] if s else None
+    return retrieval, verifier, outcomes, stamps
 
 
 def run_evaluation(
@@ -188,14 +241,13 @@ def run_evaluation(
     cases_path: Path,
     out_path: Path,
     settings: Settings,
-    conn: psycopg.Connection[Any],
+    repeat: int = 1,
+    types: tuple[str, ...] = ("fact", "code", "unanswerable"),
 ) -> str:
     questions = load(questions_path, Question)
     cases = load(cases_path, VerifierCase)
     llm, embedder = build_llm(settings), build_embedder(settings)
-
-    def search(query: str, k: int) -> list[Hit]:
-        return search_docs(conn, embedder, query, k)
+    search = make_search(settings.database_url, embedder)
 
     def run(q: Question) -> SwarmResult:
         return run_swarm(
@@ -211,15 +263,26 @@ def run_evaluation(
     verifier = evaluate_verifier(cases, llm) if mode in ("verifier", "all") else None
     outcomes = None
     if mode in ("swarm", "all"):
-        outcomes = evaluate_swarm(questions, run, progress=lambda m: print(m, flush=True))
+        chosen = [q for q in questions if q.type in types]
+        outcomes = evaluate_swarm(
+            chosen, run, progress=lambda m: print(m, flush=True), repeat=repeat
+        )
+    now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    base = f"{now}, chat model {settings.chat_model}"
+    stamps = {
+        "retrieval": f"{now}, embedding model {settings.embed_model}",
+        "verifier": base,
+        "swarm": f"{base}, {repeat} run(s) per question, types: {', '.join(types)}",
+    }
+    state_path = out_path.with_suffix(".json")
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+    state |= to_state(stamps, retrieval, verifier, outcomes)  # keep sections from earlier runs
     meta = {
-        "Chat model": settings.chat_model,
-        "Embedding model": settings.embed_model,
-        "Date": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
         "Knowledge base": "pgvector README (pinned, see data/pgvector/SOURCE.md)",
         "Questions / verifier cases": f"{len(questions)} / {len(cases)}",
     }
-    text = render_results(meta, retrieval, verifier, outcomes)
+    text = render_results(meta, *from_state(state))
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
     out_path.write_text(text, encoding="utf-8")
     return text

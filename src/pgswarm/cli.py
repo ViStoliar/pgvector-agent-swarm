@@ -8,7 +8,7 @@ from pgswarm.db import connect, migrate
 from pgswarm.evaluation import run_evaluation
 from pgswarm.ingest.pipeline import ingest_markdown
 from pgswarm.llm import build_embedder, build_llm
-from pgswarm.retrieval import search_docs
+from pgswarm.retrieval import make_search, search_docs
 from pgswarm.sandbox import run_sql
 from pgswarm.swarm import run_swarm
 
@@ -33,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--questions", type=Path, default=Path("eval/questions.jsonl"))
     ev.add_argument("--verifier-cases", type=Path, default=Path("eval/verifier_cases.jsonl"))
     ev.add_argument("--out", type=Path, default=Path("docs/eval-results.md"))
+    ev.add_argument("--repeat", type=int, default=1, help="runs per question (swarm mode)")
+    ev.add_argument("--types", default="fact,code,unanswerable", help="question types (swarm mode)")
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -54,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
             outcome = run_swarm(
                 args.question,
                 llm=build_llm(settings),
-                search=lambda query, k: search_docs(conn, embedder, query, k),
+                search=make_search(settings.database_url, embedder),
                 sandbox=lambda sql: run_sql(settings.sandbox_database_url, sql),
                 max_steps=settings.max_agent_steps,
                 with_code=not args.no_code,
@@ -67,7 +69,13 @@ def main(argv: list[str] | None = None) -> int:
                 )
         else:
             text = run_evaluation(
-                args.mode, args.questions, args.verifier_cases, args.out, settings, conn
+                args.mode,
+                args.questions,
+                args.verifier_cases,
+                args.out,
+                settings,
+                args.repeat,
+                tuple(args.types.split(",")),
             )
             print(text, f"\nwritten to {args.out}")
     return 0
