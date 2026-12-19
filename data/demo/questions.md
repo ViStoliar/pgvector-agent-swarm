@@ -1,7 +1,7 @@
 # Demo questions for `lighthouse.md`
 
 The text is fictional, so no model can know the answers from training data: a correct answer proves
-that the search found the passage. Use `--no-code` (or untick "Generate and test SQL" in the UI).
+that the search found the passage. Code generation is off by default, which is what you want here.
 
 | Question | Expected answer |
 |---|---|
@@ -18,7 +18,7 @@ that the search found the passage. Use `--no-code` (or untick "Generate and test
 
 ```bash
 pgswarm ingest data/demo/lighthouse.md --source "Lighthouse demo"
-pgswarm ask "Who was the first keeper of the lighthouse?" --no-code
+pgswarm ask "Who was the first keeper of the lighthouse?"
 ```
 
 Remove it again with:

@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("-k", type=int, default=5)
     ask = sub.add_parser("ask", help="run the agent swarm on a question")
     ask.add_argument("question")
-    ask.add_argument("--no-code", action="store_true", help="skip the programmer agent")
+    ask.add_argument("--code", action="store_true", help="also write and test a SQL script")
     ev = sub.add_parser("eval", help="measure retrieval, verifier and end-to-end quality")
     ev.add_argument("--mode", choices=["retrieval", "verifier", "swarm", "all"], default="all")
     ev.add_argument("--questions", type=Path, default=Path("eval/questions.jsonl"))
@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
                 search=make_search(settings.database_url, embedder),
                 sandbox=lambda sql: run_sql(settings.sandbox_database_url, sql),
                 max_steps=settings.max_agent_steps,
-                with_code=not args.no_code,
+                with_code=args.code,
             )
             print(outcome.report, "\n\n--- trace ---")
             for e in outcome.events:

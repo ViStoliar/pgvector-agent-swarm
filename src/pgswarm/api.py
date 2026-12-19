@@ -22,7 +22,7 @@ INDEX = Path(__file__).parent / "static" / "index.html"
 
 class RunRequest(BaseModel):
     question: str = Field(min_length=3, max_length=500)
-    with_code: bool = True
+    with_code: bool = False  # only useful for SQL tasks
 
 
 def create_app(store: RunStore, service: RunService, api_key: str | None = None) -> FastAPI:

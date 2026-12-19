@@ -9,7 +9,7 @@ It is also a small study in measuring an LLM system instead of trusting it: the 
 Ask a question or give a task, for example *"What are the HNSW index parameters and their defaults?"* or *"Write SQL that creates an HNSW index with cosine distance on a 3-dimensional vector column and returns the 5 nearest neighbors."*
 
 1. **Researcher** searches the documentation (`search_docs`) and returns atomic claims, each with source ids.
-2. **Programmer** writes a PostgreSQL script. The orchestrator runs it in a sandbox, feeds errors back for up to two repairs, and rejects scripts that only `SELECT` constants.
+2. **Programmer** (optional: tick the SQL checkbox in the UI or pass `--code` to `pgswarm ask`) writes a PostgreSQL script. The orchestrator runs it in a sandbox, feeds errors back for up to two repairs, and rejects scripts that only `SELECT` constants.
 3. **Verifier** compares every claim with its cited excerpt and also judges whether the claim answers the question. It fails closed: anything it cannot confirm is reported as not verified.
 4. **Report** is assembled by code, not by a model. Only verified claims appear as facts.
 

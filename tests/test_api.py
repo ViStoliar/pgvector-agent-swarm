@@ -109,3 +109,16 @@ def test_recorder_streams_events_and_survives_a_broken_sink() -> None:
 
     with Recorder(on_event=broken).span("verifier", "agent", "verify"):
         pass  # must not raise
+
+
+def test_code_generation_is_off_by_default() -> None:
+    seen: list[bool] = []
+
+    def runner(question: str, with_code: bool, recorder: Recorder) -> SwarmResult:
+        seen.append(with_code)
+        return fake_runner(question, with_code, recorder)
+
+    client, _ = make_client(runner)
+    run_id = client.post("/api/runs", json={"question": "HNSW defaults?"}).json()["id"]
+    wait_until_finished(client, run_id)
+    assert seen == [False]
