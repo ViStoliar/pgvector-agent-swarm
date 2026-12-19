@@ -1,10 +1,13 @@
 """Execution trace: every agent run and tool call is recorded with its duration."""
 
+import logging
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -18,8 +21,9 @@ class Event:
 
 
 class Recorder:
-    def __init__(self) -> None:
+    def __init__(self, on_event: Callable[[Event], None] | None = None) -> None:
         self._t0 = time.perf_counter()
+        self._on_event = on_event  # lets the API persist the trace while the run is in progress
         self.events: list[Event] = []
 
     @contextmanager
@@ -29,12 +33,14 @@ class Recorder:
             yield
         finally:
             end = time.perf_counter()
-            self.events.append(
-                Event(
-                    agent, kind, name, detail[:300],
-                    int((start - self._t0) * 1000), int((end - start) * 1000),
-                )
-            )  # fmt: skip
+            start_ms, duration_ms = int((start - self._t0) * 1000), int((end - start) * 1000)
+            event = Event(agent, kind, name, detail[:300], start_ms, duration_ms)
+            self.events.append(event)
+            if self._on_event:
+                try:
+                    self._on_event(event)
+                except Exception:  # a failing trace sink must not abort the run
+                    log.warning("could not persist trace event", exc_info=True)
 
     def as_dicts(self) -> list[dict[str, Any]]:
         return [asdict(e) for e in sorted(self.events, key=lambda e: e.start_ms)]

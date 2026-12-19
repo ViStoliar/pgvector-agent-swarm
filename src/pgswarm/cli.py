@@ -1,4 +1,4 @@
-"""Command line interface: pgswarm migrate | ingest | search | ask | eval."""
+"""Command line interface: pgswarm migrate | ingest | search | ask | eval | serve."""
 
 import argparse
 from pathlib import Path
@@ -35,9 +35,19 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--out", type=Path, default=Path("docs/eval-results.md"))
     ev.add_argument("--repeat", type=int, default=1, help="runs per question (swarm mode)")
     ev.add_argument("--types", default="fact,code,unanswerable", help="question types (swarm mode)")
+    serve = sub.add_parser("serve", help="start the web UI and HTTP API")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
 
     settings = get_settings()
+    if args.command == "serve":
+        import uvicorn
+
+        from pgswarm.api import create_default_app
+
+        uvicorn.run(create_default_app(settings), host=args.host, port=args.port)
+        return 0
     with connect(settings.database_url) as conn:
         if args.command == "migrate":
             print("applied:", ", ".join(migrate(conn)) or "nothing to do")

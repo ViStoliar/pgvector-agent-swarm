@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pgvector Agent Swarm</title>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14202a;--mute:#566872;--line:#cdd8d6;--accent:#0b6b5d;--err:#a3342b;
+  --c-researcher:#2f6fb3;--c-programmer:#9a5b13;--c-verifier:#7a3f9d}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1719;--card:#162124;--ink:#e6eeee;--mute:#92a5aa;--line:#2a3a3e;--accent:#4fc0ac;--err:#ff8b7e;
+  --c-researcher:#6fa8e6;--c-programmer:#e0a458;--c-verifier:#c58be6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+h1{font:600 2rem/1.15 Charter,Georgia,serif;margin:0 0 .4rem}
+h2{font:600 1.25rem Charter,Georgia,serif;margin:2rem 0 .6rem}
+.lead{color:var(--mute);margin:0 0 1.6rem;max-width:60ch}
+textarea,input[type=password]{width:100%;padding:.75rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:inherit;font:inherit}
+textarea{min-height:5.5rem;resize:vertical}
+.row{display:flex;gap:1rem;align-items:center;justify-content:space-between;margin-top:.7rem;flex-wrap:wrap}
+button{padding:.65rem 1.3rem;border:0;border-radius:6px;background:var(--accent);color:var(--bg);font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+details{margin-top:.6rem;color:var(--mute)} details input{margin-top:.4rem}
+#status{margin:1rem 0 0;font-weight:600;min-height:1.5em} #status.err{color:var(--err)}
+.ev{display:grid;grid-template-columns:6.5rem 9rem 1fr 3.5rem;gap:.6rem;align-items:center;padding:.3rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.who{font-weight:600} .a-researcher{color:var(--c-researcher)} .a-programmer{color:var(--c-programmer)} .a-verifier{color:var(--c-verifier)}
+.what{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{position:relative;height:.6rem;background:var(--line);border-radius:3px}
+.bar i{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px}
+.ms{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.report{background:var(--card);border-left:4px solid var(--accent);padding:.4rem 1.2rem 1rem}
+.report h3{font:600 1.15rem Charter,Georgia,serif} .report h4{margin:1.2rem 0 .3rem}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.8rem;overflow-x:auto;font:.85rem/1.45 ui-monospace,Menlo,monospace}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
+svg{width:100%;height:auto;max-width:760px} svg .box{fill:var(--card);stroke:var(--line)} svg text{fill:var(--ink);font:13px system-ui,sans-serif}
+svg .sub{fill:var(--mute);font-size:11px} svg path{stroke:var(--mute);fill:none} svg marker path{fill:var(--mute)}
+ul.recent{list-style:none;padding:0} .recent li{padding:.25rem 0;border-bottom:1px solid var(--line)} .recent a{color:var(--accent)}
+[hidden]{display:none}
+@media (max-width:640px){.ev{grid-template-columns:5.5rem 1fr 3rem}.bar{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>pgvector Agent Swarm</h1>
+<p class="lead">Three local agents answer questions about the pgvector documentation. Every claim is checked against its sources before it reaches the report.</p>
+
+<form id="form">
+  <label for="q">Question or task</label>
+  <textarea id="q" maxlength="500">What are the HNSW index parameters and their defaults?</textarea>
+  <div class="row">
+    <label><input type="checkbox" id="code" checked> Generate and test SQL</label>
+    <button id="go" type="submit">Run swarm</button>
+  </div>
+  <details><summary>API key (only if the server requires one)</summary><input id="key" type="password" autocomplete="off"></details>
+</form>
+<p id="status" role="status"></p>
+
+<section id="trace-sec" hidden><h2>Execution trace</h2><div id="trace"></div></section>
+<section id="report-sec" hidden><h2>Report</h2><div id="report" class="report"></div></section>
+
+<section>
+<h2>How it works</h2>
+<svg viewBox="0 0 764 150" role="img" aria-label="Pipeline: question, researcher, programmer, verifier, report">
+<defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z"/></marker></defs>
+<g text-anchor="middle">
+<rect class="box" x="2" y="14" width="116" height="52" rx="6"/><text x="60" y="44">Question</text>
+<rect class="box" x="163" y="14" width="116" height="52" rx="6"/><text x="221" y="38">Researcher</text><text class="sub" x="221" y="55">retrieves excerpts</text>
+<rect class="box" x="324" y="14" width="116" height="52" rx="6"/><text x="382" y="38">Programmer</text><text class="sub" x="382" y="55">writes SQL</text>
+<rect class="box" x="485" y="14" width="116" height="52" rx="6"/><text x="543" y="38">Verifier</text><text class="sub" x="543" y="55">claim vs source</text>
+<rect class="box" x="646" y="14" width="116" height="52" rx="6"/><text x="704" y="38">Report</text><text class="sub" x="704" y="55">verified facts only</text>
+<text class="sub" x="221" y="96">search_docs</text><text class="sub" x="221" y="112">pgvector + Postgres</text>
+<text class="sub" x="382" y="96">run_sql</text><text class="sub" x="382" y="112">sandbox role, rolled back</text>
+<text class="sub" x="543" y="96">fails closed</text><text class="sub" x="543" y="112">Qwen3 via Ollama, local</text>
+</g>
+<path d="M118,40 H161" marker-end="url(#ah)"/><path d="M279,40 H322" marker-end="url(#ah)"/>
+<path d="M440,40 H483" marker-end="url(#ah)"/><path d="M601,40 H644" marker-end="url(#ah)"/>
+</svg>
+<p class="lead">The report is assembled by code, not by a model: only claims the verifier confirmed are stated as facts, everything else is listed as not verified.</p>
+</section>
+
+<section id="recent-sec" hidden><h2>Recent runs</h2><ul id="recent" class="recent"></ul></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const STAGES = {queued: "Queued…", running: "Agents are working…", done: "Done", failed: "Failed"};
+let timer = null;
+
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+function inline(text){
+  return text.split("`").map((part, i) => i % 2 ? el("code", null, part) : document.createTextNode(part));
+}
+
+function renderMarkdown(md){
+  const out = document.createDocumentFragment();
+  let list = null, code = null;
+  for (const line of md.split("\n")){
+    if (line.startsWith("```")){
+      if (code){ out.append(el("pre", null, code.join("\n"))); code = null; } else { code = []; list = null; }
+      continue;
+    }
+    if (code){ code.push(line); continue; }
+    const h = line.match(/^(#{1,2}) (.*)/);
+    if (h){ list = null; out.append(el(h[1].length === 1 ? "h3" : "h4", null, h[2])); continue; }
+    if (line.startsWith("- ")){
+      if (!list){ list = el("ul"); out.append(list); }
+      const li = el("li"); li.append(...inline(line.slice(2))); list.append(li); continue;
+    }
+    list = null;
+    if (line.trim()){ const p = el("p"); p.append(...inline(line)); out.append(p); }
+  }
+  return out;
+}
+
+function renderTrace(events){
+  const box = $("#trace"); box.replaceChildren();
+  const total = Math.max(1, ...events.map(e => e.start_ms + e.duration_ms));
+  for (const e of events){
+    const row = el("div", "ev"); row.title = e.detail;
+    const fill = el("i"); fill.style.left = (100 * e.start_ms / total) + "%"; fill.style.width = Math.max(1, 100 * e.duration_ms / total) + "%";
+    const bar = el("div", "bar"); bar.append(fill);
+    row.append(el("span", "who a-" + e.agent, e.agent), el("span", "what", e.kind === "agent" ? e.name + " (agent)" : e.name), bar, el("span", "ms", (e.duration_ms / 1000).toFixed(1) + " s"));
+    box.append(row);
+  }
+}
+
+function render(run){
+  const status = $("#status");
+  status.textContent = run.status === "failed" ? "Failed: " + run.error : STAGES[run.status];
+  status.className = run.status === "failed" ? "err" : "";
+  $("#trace-sec").hidden = run.events.length === 0;
+  renderTrace(run.events);
+  $("#report-sec").hidden = !run.report;
+  if (run.report) $("#report").replaceChildren(renderMarkdown(run.report));
+}
+
+async function poll(id){
+  clearTimeout(timer);
+  try {
+    const run = await (await fetch("/api/runs/" + id)).json();
+    render(run);
+    if (run.status === "done" || run.status === "failed"){ $("#go").disabled = false; loadRecent(); return; }
+  } catch (e){ $("#status").textContent = "Lost connection, retrying…"; }
+  timer = setTimeout(() => poll(id), 1500);
+}
+
+async function loadRecent(){
+  try {
+    const runs = await (await fetch("/api/runs")).json();
+    $("#recent-sec").hidden = runs.length === 0;
+    $("#recent").replaceChildren(...runs.map(r => {
+      const li = el("li"), a = el("a", null, r.question); a.href = "#" + r.id;
+      a.onclick = () => { $("#go").disabled = true; poll(r.id); };
+      li.append(a, el("span", null, " · " + r.status)); return li;
+    }));
+  } catch (e) { /* the list is optional */ }
+}
+
+$("#form").onsubmit = async ev => {
+  ev.preventDefault();
+  const question = $("#q").value.trim();
+  if (question.length < 3) return;
+  $("#go").disabled = true; $("#trace-sec").hidden = true; $("#report-sec").hidden = true;
+  const headers = {"Content-Type": "application/json"};
+  if ($("#key").value) headers["X-API-Key"] = $("#key").value;
+  const res = await fetch("/api/runs", {method: "POST", headers, body: JSON.stringify({question, with_code: $("#code").checked})});
+  if (!res.ok){
+    $("#status").className = "err";
+    $("#status").textContent = res.status === 401 ? "A valid API key is required." : res.status === 429 ? "The server is busy, try again shortly." : "Could not start the run.";
+    $("#go").disabled = false; return;
+  }
+  const {id} = await res.json(); location.hash = id; poll(id);
+};
+
+loadRecent();
+if (location.hash.length > 1){ $("#go").disabled = true; poll(location.hash.slice(1)); }
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@ A local, fully offline multi-agent RAG demo. A **researcher**, a **programmer** 
 cooperate on questions about the [pgvector](https://github.com/pgvector/pgvector) documentation,
 using Qwen3 served by Ollama and PostgreSQL + pgvector for retrieval.
 
-> Status: work in progress (step 4 of 6: evaluation).
+> Status: work in progress (step 5 of 6: API, UI, Docker, CI).
 
 ## Roadmap
 
@@ -12,8 +12,9 @@ using Qwen3 served by Ollama and PostgreSQL + pgvector for retrieval.
 - [x] Ingestion: heading-aware chunking, SQL migrations, embeddings, cited search
 - [x] Agents: researcher with citations, programmer with sandboxed SQL, verifier
 - [x] Evaluation set and metrics
-- [ ] API, simple web UI with execution trace
-- [ ] Docker, CI, architecture docs
+- [x] API with persisted runs, simple web UI with execution trace
+- [x] Docker and CI
+- [ ] Documentation polish: architecture, results, limitations
 
 ## Quickstart
 
@@ -24,7 +25,17 @@ pgswarm migrate
 pgswarm ingest                   # embeds data/pgvector/README.md with nomic-embed-text
 pgswarm search "how do I tune an hnsw index"
 pgswarm ask "What are the HNSW index parameters and their defaults?"   # runs the swarm
+pgswarm serve                    # web UI and API on http://127.0.0.1:8000
 ```
+
+## Docker
+
+```bash
+docker compose up --build   # UI on http://localhost:8000; Ollama must run on the host
+```
+
+The app container migrates the database, ingests the vendored README and serves the UI.
+Set `PGSWARM_API_KEY` to require an `X-API-Key` header for starting runs.
 
 ## Development
 

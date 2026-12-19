@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     sandbox_database_url: str = (
         "postgresql://pgswarm_sandbox:pgswarm_sandbox@localhost:5433/pgswarm"
     )
+    api_key: str | None = None  # protects POST /api/runs when set
     max_agent_steps: int = Field(default=8, ge=1, le=30)
 
 

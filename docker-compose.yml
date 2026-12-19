@@ -14,5 +14,22 @@ services:
       interval: 5s
       retries: 10
 
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      PGSWARM_DATABASE_URL: postgresql://pgswarm:pgswarm@db:5432/pgswarm
+      PGSWARM_SANDBOX_DATABASE_URL: postgresql://pgswarm_sandbox:pgswarm_sandbox@db:5432/pgswarm
+      # Ollama runs on the host, where the GPU and the models are
+      PGSWARM_OLLAMA_URL: ${PGSWARM_OLLAMA_URL:-http://host.docker.internal:11434}
+      PGSWARM_CHAT_MODEL: ${PGSWARM_CHAT_MODEL:-qwen3:latest}
+      PGSWARM_API_KEY: ${PGSWARM_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:

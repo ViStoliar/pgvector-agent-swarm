@@ -1,6 +1,6 @@
 """Needs a disposable PostgreSQL with pgvector; skipped unless PGSWARM_TEST_DATABASE_URL is set.
 
-PGSWARM_TEST_DATABASE_URL=postgresql://pgswarm:pgswarm@localhost:5433/pgswarm make test
+These tests TRUNCATE tables, so the database name must end in "_test". Use `make test-integration`.
 """
 
 import os
@@ -10,6 +10,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg.conninfo import conninfo_to_dict
 
 from pgswarm.db import migrate
 from pgswarm.ingest.pipeline import ingest_markdown
@@ -25,6 +26,9 @@ DOC = "# Title\n\nintro\n\n## A\n\ntext a\n\n## B\n\ntext b\n"
 @pytest.fixture
 def conn() -> Iterator[psycopg.Connection[Any]]:
     assert URL is not None
+    dbname = str(conninfo_to_dict(URL).get("dbname", ""))
+    if not dbname.endswith("_test"):
+        pytest.fail(f"Refusing to TRUNCATE non-test database {dbname!r}: name must end in _test")
     connection = psycopg.connect(URL)
     migrate(connection)
     connection.execute("TRUNCATE documents CASCADE")
@@ -49,13 +53,33 @@ def test_ingest_is_idempotent_and_search_finds_the_chunk(
 
 
 def test_sandbox_runs_sql_in_isolation(conn: psycopg.Connection[Any]) -> None:
-    from pgswarm.config import Settings
     from pgswarm.sandbox import run_sql
 
-    url = Settings(_env_file=None).sandbox_database_url
+    assert URL is not None
+    url = URL.replace("pgswarm:pgswarm@", "pgswarm_sandbox:pgswarm_sandbox@")
     ok = run_sql(
         url, "CREATE TABLE t (v vector(3)); INSERT INTO t VALUES ('[1,2,3]'); SELECT * FROM t"
     )
     assert ok.ok and ok.rows == [["[1,2,3]"]]
     assert run_sql(url, "SELECT * FROM t").ok is False  # rolled back
     assert run_sql(url, "SELECT * FROM public.chunks").ok is False  # no access to app data
+
+
+def test_pg_run_store_roundtrip(conn: psycopg.Connection[Any]) -> None:
+    from pgswarm.events import Event
+    from pgswarm.runs import PgRunStore
+
+    assert URL is not None
+    store = PgRunStore(URL)
+    run_id = store.create("What is m?", True)
+    store.set_status(run_id, "running")
+    store.add_event(run_id, Event("researcher", "tool", "search_docs", "q", 5, 12))
+    store.finish(run_id, "# report")
+    run = store.get(run_id)
+    assert run is not None and run["status"] == "done" and run["report"] == "# report"
+    assert run["events"][0]["name"] == "search_docs"
+    stuck = store.create("stuck", False)
+    assert store.recover_interrupted() >= 1
+    recovered = store.get(stuck)
+    assert recovered is not None and recovered["status"] == "failed"
+    assert any(r["id"] == run_id for r in store.recent(50))
