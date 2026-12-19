@@ -292,3 +292,40 @@ def run_evaluation(
     state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
     out_path.write_text(text, encoding="utf-8")
     return text
+
+
+RESULTS_START = "<!-- results:start -->"
+RESULTS_END = "<!-- results:end -->"
+_E2E_LABELS = {
+    "fact": "End to end: fact questions answered correctly",
+    "code": "End to end: code tasks that run and match",
+    "unanswerable": "End to end: out-of-scope questions refused",
+}
+
+
+def render_summary(state: dict[str, Any]) -> str:
+    """Compact results table for the README, generated from the stored evaluation state."""
+    retrieval, verifier, outcomes, stamps = from_state(state)
+    rows = ["| Check | Result | Measured |", "|---|---|---|"]
+    if retrieval:
+        score = f"{_pct(retrieval.hit1, retrieval.n)} / {_pct(retrieval.hit5, retrieval.n)}"
+        rows.append(f"| Retrieval hit@1 / hit@5 | {score} | {stamps['retrieval']} |")
+    if verifier:
+        rows.append(
+            f"| Verifier accuracy | {_pct(verifier.correct, verifier.n)} | {stamps['verifier']} |"
+        )
+        fa = _pct(verifier.false_accepts, verifier.non_supported)
+        rows.append(f"| Verifier false accepts | {fa} | {stamps['verifier']} |")
+    for kind, label in _E2E_LABELS.items():
+        runs = [o for o in outcomes or [] if o.type == kind]
+        if runs:
+            rows.append(
+                f"| {label} | {_pct(sum(o.correct for o in runs), len(runs))} | {stamps['swarm']} |"
+            )
+    return "\n".join(rows)
+
+
+def update_readme(readme: str, summary: str) -> str:
+    """Replaces the generated block between the result markers; everything else is untouched."""
+    start = readme.index(RESULTS_START) + len(RESULTS_START)
+    return readme[:start] + "\n" + summary + "\n" + readme[readme.index(RESULTS_END) :]

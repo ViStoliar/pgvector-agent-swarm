@@ -111,3 +111,19 @@ def test_partial_runs_can_be_merged_and_restored() -> None:
     assert outcomes is not None and outcomes[0].id == "q"
     assert stamps == {"retrieval": "t1", "verifier": "t2", "swarm": "t3"}
     assert "_Measured: t1_" in render_results({}, retrieval, restored, outcomes, stamps)
+
+
+def test_summary_table_is_generated_and_spliced_into_the_readme() -> None:
+    from pgswarm.evaluation import RESULTS_END, RESULTS_START, render_summary, update_readme
+
+    state = to_state(
+        {"retrieval": "t1", "swarm": "t2"},
+        RetrievalScore(18, 11, 17),
+        None,
+        [SwarmOutcome("f", "fact", True, 1.0), SwarmOutcome("f", "fact", False, 1.0)],
+    )
+    summary = render_summary(state)
+    assert "11/18 (61%) / 17/18 (94%)" in summary and "| 1/2 (50%) | t2 |" in summary
+    readme = f"intro\n{RESULTS_START}\nold table\n{RESULTS_END}\noutro"
+    updated = update_readme(readme, summary)
+    assert "old table" not in updated and updated.startswith("intro") and updated.endswith("outro")
