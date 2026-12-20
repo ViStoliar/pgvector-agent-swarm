@@ -63,3 +63,14 @@ def test_think_flag_is_forwarded_to_ollama() -> None:
         "http://ollama.test", "m", "e", think=True, transport=httpx.MockTransport(handler)
     )
     assert client.chat([{"role": "user", "content": "hi"}]).content == "ok"
+
+
+def test_json_schema_is_sent_as_ollama_format() -> None:
+    schema = {"type": "object", "properties": {"verdict": {"type": "string"}}}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["format"] == schema
+        return httpx.Response(200, json={"message": {"content": "{}"}})
+
+    client = OllamaClient("http://ollama.test", "m", "e", transport=httpx.MockTransport(handler))
+    assert client.chat([{"role": "user", "content": "hi"}], json_schema=schema).content == "{}"

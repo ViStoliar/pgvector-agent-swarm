@@ -14,19 +14,19 @@ _Measured: 2026-12-15 20:04 CET, embedding model nomic-embed-text_
 
 ## Verifier
 
-_Measured: 2026-12-15 20:21 CET, chat model qwen3:latest, verifier thinking on_
+_Measured: 2026-12-20 10:33 CET, chat model qwen3:latest, verifier thinking on_
 
 | Metric | Score |
 |---|---|
-| accuracy | 23/25 (92%) |
-| false accepts | 2/17 (12%) |
+| accuracy | 24/25 (96%) |
+| false accepts | 1/17 (6%) |
 
 | expected \ verdict | supported | contradicted | unsupported | irrelevant |
 |---|---|---|---|---|
 | supported | 8 | 0 | 0 | 0 |
 | contradicted | 0 | 7 | 0 | 0 |
 | unsupported | 0 | 0 | 5 | 0 |
-| irrelevant | 2 | 0 | 0 | 3 |
+| irrelevant | 1 | 0 | 0 | 4 |
 
 ## End to end
 

@@ -6,11 +6,11 @@
     "hit5": 17
   },
   "verifier": {
-    "stamp": "2026-12-15 20:21 CET, chat model qwen3:latest, verifier thinking on",
+    "stamp": "2026-12-20 10:33 CET, chat model qwen3:latest, verifier thinking on",
     "n": 25,
-    "correct": 23,
+    "correct": 24,
     "non_supported": 17,
-    "false_accepts": 2,
+    "false_accepts": 1,
     "confusion": [
       [
         "supported",
@@ -30,12 +30,12 @@
       [
         "irrelevant",
         "supported",
-        2
+        1
       ],
       [
         "irrelevant",
         "irrelevant",
-        3
+        4
       ]
     ]
   },

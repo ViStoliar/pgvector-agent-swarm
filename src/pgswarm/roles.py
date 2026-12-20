@@ -160,9 +160,15 @@ def verify(
         ]
         with recorder.span("verifier", "agent", "verify", claim.text):
             try:
-                verdict = _finalize(llm, messages, llm.chat(messages).content, Verdict)
-            except AgentOutputError:
-                verdict = Verdict(verdict="unsupported", reason="verifier output invalid")
+                verdict = _finalize(
+                    llm,
+                    messages,
+                    llm.chat(messages, json_schema=Verdict.model_json_schema()).content,
+                    Verdict,
+                )
+            except AgentOutputError as error:
+                reason = f"verifier output invalid ({str(error)[:100]})"
+                verdict = Verdict(verdict="unsupported", reason=reason)
         label = (
             "irrelevant"
             if verdict.verdict == "supported" and not verdict.relevant

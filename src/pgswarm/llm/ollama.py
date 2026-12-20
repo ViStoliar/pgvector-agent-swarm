@@ -47,7 +47,10 @@ class OllamaClient:
         return data
 
     def chat(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        json_schema: dict[str, Any] | None = None,
     ) -> LLMResponse:
         body: dict[str, Any] = {
             "model": self._chat_model,
@@ -57,6 +60,8 @@ class OllamaClient:
         }
         if tools:
             body["tools"] = tools
+        if json_schema:
+            body["format"] = json_schema  # structured output: the reply must match the schema
         message = self._post("/api/chat", body).get("message")
         if not isinstance(message, dict):
             raise LLMError("Ollama response has no 'message'")

@@ -153,3 +153,12 @@ def test_supported_but_irrelevant_claim_is_not_stated_as_an_answer() -> None:
     claim = Claim(text="m is 16", sources=["S1"])
     out = verify(llm, [claim], book, Recorder(), question="What is ef_search?")
     assert out[0].verdict == "irrelevant" and "What is ef_search?" in str(llm.calls[0])
+
+
+def test_verifier_requests_structured_output_and_reports_why_output_was_invalid() -> None:
+    book = SourceBook()
+    book.add(HIT)
+    llm = MockLLM([LLMResponse("not json"), LLMResponse("still not json")])
+    out = verify(llm, [Claim(text="m is 16", sources=["S1"])], book, Recorder())
+    assert llm.schemas[0] is not None and "verdict" in llm.schemas[0]["properties"]
+    assert out[0].verdict == "unsupported" and "verifier output invalid" in out[0].reason

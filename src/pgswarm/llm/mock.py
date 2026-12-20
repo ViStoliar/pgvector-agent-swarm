@@ -16,11 +16,16 @@ class MockLLM:
         self._script = list(script) if script is not None else None
         self._dim = dim
         self.calls: list[list[dict[str, Any]]] = []
+        self.schemas: list[dict[str, Any] | None] = []
 
     def chat(
-        self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        json_schema: dict[str, Any] | None = None,
     ) -> LLMResponse:
         self.calls.append(list(messages))
+        self.schemas.append(json_schema)
         if self._script is None:
             return LLMResponse(content="[mock] canned answer")
         if not self._script:
