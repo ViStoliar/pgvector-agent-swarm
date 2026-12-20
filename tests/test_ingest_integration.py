@@ -83,3 +83,18 @@ def test_pg_run_store_roundtrip(conn: psycopg.Connection[Any]) -> None:
     recovered = store.get(stuck)
     assert recovered is not None and recovered["status"] == "failed"
     assert any(r["id"] == run_id for r in store.recent(50))
+
+
+def test_pg_run_store_delete_and_clear(conn: psycopg.Connection[Any]) -> None:
+    from pgswarm.runs import PgRunStore
+
+    assert URL is not None
+    store = PgRunStore(URL)
+    done, active = store.create("done run", False), store.create("active run", False)
+    store.finish(done, "# report")
+    store.set_status(active, "running")
+    assert store.delete(active) is False  # active runs are kept
+    assert store.delete(done) is True and store.get(done) is None
+    finished = store.create("another", False)
+    store.finish(finished, "# report")
+    assert store.clear() >= 1 and store.get(active) is not None

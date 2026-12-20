@@ -122,3 +122,31 @@ def test_code_generation_is_off_by_default() -> None:
     run_id = client.post("/api/runs", json={"question": "HNSW defaults?"}).json()["id"]
     wait_until_finished(client, run_id)
     assert seen == [False]
+
+
+def test_finished_runs_can_be_deleted_but_active_ones_cannot() -> None:
+    release = threading.Event()
+
+    def slow(question: str, with_code: bool, recorder: Recorder) -> SwarmResult:
+        release.wait(5)
+        return fake_runner(question, with_code, recorder)
+
+    client, _ = make_client(slow)
+    run_id = client.post("/api/runs", json={"question": "first question"}).json()["id"]
+    assert client.delete(f"/api/runs/{run_id}").status_code == 409
+    release.set()
+    wait_until_finished(client, run_id)
+    assert client.delete(f"/api/runs/{run_id}").status_code == 204
+    assert client.get(f"/api/runs/{run_id}").status_code == 404
+    assert client.delete(f"/api/runs/{run_id}").status_code == 404
+
+
+def test_clearing_removes_finished_runs_and_respects_the_api_key() -> None:
+    client, _ = make_client(api_key="secret")
+    headers = {"X-API-Key": "secret"}
+    for question in ("first question", "second question"):
+        run_id = client.post("/api/runs", json={"question": question}, headers=headers).json()["id"]
+        wait_until_finished(client, run_id)
+    assert client.delete("/api/runs").status_code == 401
+    assert client.delete("/api/runs", headers=headers).json() == {"deleted": 2}
+    assert client.get("/api/runs").json() == []

@@ -50,6 +50,19 @@ def create_app(store: RunStore, service: RunService, api_key: str | None = None)
     def recent_runs() -> list[dict[str, Any]]:
         return store.recent()
 
+    @app.delete("/api/runs/{run_id}", status_code=204, dependencies=[Depends(check_key)])
+    def delete_run(run_id: str) -> None:
+        run = store.get(run_id)
+        if run is None:
+            raise HTTPException(404, "Run not found")
+        if run["status"] in ("queued", "running"):
+            raise HTTPException(409, "Run is still in progress")
+        store.delete(run_id)
+
+    @app.delete("/api/runs", dependencies=[Depends(check_key)])
+    def clear_runs() -> dict[str, int]:
+        return {"deleted": store.clear()}  # finished runs only
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}

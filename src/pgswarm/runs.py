@@ -18,6 +18,8 @@ class RunStore(Protocol):
     def get(self, run_id: str) -> dict[str, Any] | None: ...
     def recent(self, limit: int = 10) -> list[dict[str, Any]]: ...
     def recover_interrupted(self) -> int: ...
+    def delete(self, run_id: str) -> bool: ...
+    def clear(self) -> int: ...
 
 
 def new_id() -> str:
@@ -70,6 +72,22 @@ class MemoryRunStore:
             for run in stuck:
                 run.update(status="failed", error="interrupted by restart")
             return len(stuck)
+
+    def delete(self, run_id: str) -> bool:
+        """Deletes a finished run; queued or running ones are kept."""
+        with self._lock:
+            run = self._runs.get(run_id)
+            if run is None or run["status"] in ("queued", "running"):
+                return False
+            del self._runs[run_id]
+            return True
+
+    def clear(self) -> int:
+        with self._lock:
+            finished = [k for k, r in self._runs.items() if r["status"] in ("done", "failed")]
+            for key in finished:
+                del self._runs[key]
+            return len(finished)
 
 
 class PgRunStore:
@@ -147,3 +165,14 @@ class PgRunStore:
                 "WHERE status IN ('queued', 'running')"
             )
             return cur.rowcount
+
+    def delete(self, run_id: str) -> bool:
+        with connect(self._url) as conn:
+            cur = conn.execute(
+                "DELETE FROM runs WHERE id = %s AND status IN ('done', 'failed')", (run_id,)
+            )
+            return cur.rowcount > 0
+
+    def clear(self) -> int:
+        with connect(self._url) as conn:
+            return conn.execute("DELETE FROM runs WHERE status IN ('done', 'failed')").rowcount
