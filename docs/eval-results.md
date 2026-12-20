@@ -5,7 +5,7 @@
 
 ## Retrieval
 
-_Measured: 2026-12-15 20:04 CET, embedding model nomic-embed-text_
+_Measured: 2026-12-20 16:46 CET, embedding model nomic-embed-text_
 
 | Metric | Score |
 |---|---|
@@ -30,15 +30,16 @@ _Measured: 2026-12-20 10:33 CET, chat model qwen3:latest, verifier thinking on_
 
 ## End to end
 
-_Measured: 2026-12-15 20:58 CET, chat model qwen3:latest, 3 run(s) per question, types: fact, code_
+_Measured: 2026-12-20 16:45 CET, chat model qwen3:latest, 3 run(s) per question, types: fact, code, unanswerable_
 
 | Type | Correct | Median time |
 |---|---|---|
 | fact | 33/36 (92%) | 16 s |
-| code | 10/18 (56%) | 55 s |
+| code | 17/18 (94%) | 47 s |
+| unanswerable | 18/18 (100%) | 3 s |
 
 Runs per question: 3
-Questions not always answered correctly: f08 (0/3), c01 (2/3), c03 (1/3), c04 (2/3), c05 (1/3), c06 (1/3)
+Questions not always answered correctly: f08 (0/3), c03 (2/3)
 
 Runs that raised an error: 1
 - c03: LLMError: Ollama request to /api/chat failed: timed out

@@ -110,9 +110,12 @@ The evaluation set (`eval/questions.jsonl`, `eval/verifier_cases.jsonl`) was wri
 <!-- results:start -->
 | Check | Result | Measured |
 |---|---|---|
-| Retrieval hit@1 / hit@5 | 11/18 (61%) / 17/18 (94%) | 2026-12-15 20:04 CET, embedding model nomic-embed-text |
-| Verifier accuracy | 23/25 (92%) | 2026-12-15 20:21 CET, chat model qwen3:latest, verifier thinking on |
-| Verifier false accepts | 2/17 (12%) | 2026-12-15 20:21 CET, chat model qwen3:latest, verifier thinking on |
+| Retrieval hit@1 / hit@5 | 11/18 (61%) / 17/18 (94%) | 2026-12-20 16:46 CET, embedding model nomic-embed-text |
+| Verifier accuracy | 24/25 (96%) | 2026-12-20 10:33 CET, chat model qwen3:latest, verifier thinking on |
+| Verifier false accepts | 1/17 (6%) | 2026-12-20 10:33 CET, chat model qwen3:latest, verifier thinking on |
+| End to end: fact questions answered correctly | 33/36 (92%) | 2026-12-20 16:45 CET, chat model qwen3:latest, 3 run(s) per question, types: fact, code, unanswerable |
+| End to end: code tasks that run and match | 17/18 (94%) | 2026-12-20 16:45 CET, chat model qwen3:latest, 3 run(s) per question, types: fact, code, unanswerable |
+| End to end: out-of-scope questions refused | 18/18 (100%) | 2026-12-20 16:45 CET, chat model qwen3:latest, 3 run(s) per question, types: fact, code, unanswerable |
 <!-- results:end -->
 
 What is measured:
@@ -121,12 +124,13 @@ What is measured:
 - **Verifier:** 25 hand-written claim/excerpt pairs: supported, contradicted (changed numbers or operators), unsupported (not in the excerpt) and irrelevant (true but does not answer the question). *False accepts* are wrong claims the verifier called supported, the dangerous error.
 - **End to end:** 12 fact questions, 6 code tasks (the script must run in the sandbox and contain the expected constructs) and 6 out-of-scope questions the system must refuse. Each question can be run several times because a local 8B model is not deterministic.
 
-**Verifier thinking mode.** Qwen3's thinking mode is on for the verifier only (`PGSWARM_VERIFIER_THINK`), measured on the same 25 cases on 2026-12-15:
+**Verifier thinking mode.** Qwen3's thinking mode is on for the verifier only (`PGSWARM_VERIFIER_THINK`), measured on the same 25 cases (the first two rows on 2026-12-15, the last row on 2026-12-20; one run each, so a one-case difference is within noise):
 
 | Verifier | Accuracy | False accepts | Irrelevant claims caught | Time per claim |
 |---|---|---|---|---|
 | thinking off | 80% (20/25) | 29% (5/17) | 0/5 | ~2-3 s |
-| thinking on (default) | 92% (23/25) | 12% (2/17) | 3/5 | ~30 s |
+| thinking on | 92% (23/25) | 12% (2/17) | 3/5 | ~30 s |
+| thinking on + structured output (default) | 96% (24/25) | 6% (1/17) | 4/5 | ~15-30 s |
 
 On the 20 simpler cases (supported, contradicted, unsupported) both configurations were perfect, so the difference comes entirely from the relevance cases.
 
@@ -148,6 +152,7 @@ make readme-results
 | The verifier fails closed, with deterministic checks first | A claim without a valid source never reaches the model | Occasional over-rejection |
 | Orchestrator re-runs the final SQL and rejects scripts that create nothing | The model did not call the sandbox tool by itself, and a `SELECT 16` "demo" executes fine but proves nothing | The programmer's own tool use is largely redundant |
 | Sandbox is a separate login role with its own schema, a statement timeout and a rollback | `SET ROLE` can be reverted by the SQL itself, a separate login cannot | Dev credentials in a migration (see limitations) |
+| The sandbox rejects `BEGIN`/`COMMIT`/`ROLLBACK` | An evaluation run left a table behind in the sandbox after a model-written `COMMIT`, which likely made later code tasks fail with `already exists`. After the guard, the sandbox schema was empty after a full run | `DO` blocks are rejected as well |
 | Raw SQL migrations instead of Alembic | Three tables and no ORM | No downgrade scripts |
 | A fresh database connection per search | A long evaluation run lost its single connection mid-way | Slightly more overhead |
 | Everything local: Ollama, no external APIs | Reproducible, private, free to run | A small model limits quality |
@@ -161,6 +166,7 @@ make readme-results
 - **One document.** The knowledge base is the pgvector README; nothing here shows behavior on large or messy corpora.
 - **Claims are sometimes code snippets** rather than statements, which makes the "Answer" section less readable.
 - **Latency:** with the verifier's thinking mode on, a question takes roughly one to two minutes on an Apple-silicon Mac with `qwen3:latest` (5.2 GB). Set `PGSWARM_VERIFIER_THINK=false` for a faster, less careful verifier.
+- **Occasional request timeouts.** With thinking mode on, a single model request can exceed the 300 s timeout (seen on one code task in two evaluation runs); the run is then recorded as an error instead of being retried.
 - **Not hardened for multi-tenant use.** The sandbox role cannot read application tables and every script is rolled back, but its credentials are development defaults, resource use is bounded only by a statement timeout, and the API has one optional key, an in-process queue and runs one job at a time.
 
 ## Development
